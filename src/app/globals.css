@@ -1,0 +1,152 @@
+@import "tailwindcss";
+
+@theme inline {
+  /* ClipBox Brand Colors */
+  --color-brand: #1a56ff;
+  --color-brand-hover: #1443d4;
+  --color-brand-light: #3b73ff;
+
+  /* Background hierarchy */
+  --color-bg-base: #0a0e1a;
+  --color-bg-surface: #111827;
+  --color-bg-elevated: #1a2235;
+  --color-bg-card: #151d2e;
+  --color-bg-card-hover: #1c2640;
+
+  /* Text */
+  --color-text-primary: #f1f5f9;
+  --color-text-secondary: #94a3b8;
+  --color-text-muted: #64748b;
+  --color-text-inverse: #0a0e1a;
+
+  /* Status colors */
+  --color-status-green: #22c55e;
+  --color-status-green-bg: rgba(34, 197, 94, 0.12);
+  --color-status-amber: #f59e0b;
+  --color-status-amber-bg: rgba(245, 158, 11, 0.12);
+  --color-status-red: #ef4444;
+  --color-status-red-bg: rgba(239, 68, 68, 0.12);
+  --color-status-purple: #a855f7;
+  --color-status-purple-bg: rgba(168, 85, 247, 0.12);
+  --color-status-blue: #3b82f6;
+  --color-status-blue-bg: rgba(59, 130, 246, 0.12);
+
+  /* Borders */
+  --color-border: rgba(148, 163, 184, 0.12);
+  --color-border-strong: rgba(148, 163, 184, 0.25);
+
+  /* Fonts */
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+* {
+  border-color: var(--color-border);
+}
+
+body {
+  background: var(--color-bg-base);
+  color: var(--color-text-primary);
+  font-family: var(--font-sans), system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.2);
+  border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.35);
+}
+
+/* Campaign card shimmer for loading states */
+@keyframes shimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+.skeleton {
+  background: linear-gradient(
+    90deg,
+    var(--color-bg-card) 25%,
+    var(--color-bg-elevated) 50%,
+    var(--color-bg-card) 75%
+  );
+  background-size: 200% 100%;
+  animation: shimmer 1.5s infinite;
+  border-radius: 8px;
+}
+
+/* Progress bar fill */
+.progress-fill {
+  transition: width 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* Counter animation */
+@keyframes countUp {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-count {
+  animation: countUp 0.4s ease-out;
+}
+
+/* Floating navbar blur */
+.nav-blur {
+  backdrop-filter: blur(16px) saturate(180%);
+  -webkit-backdrop-filter: blur(16px) saturate(180%);
+}
+
+/* Gradient text */
+.text-gradient {
+  background: linear-gradient(135deg, #f1f5f9 0%, #94a3b8 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+/* Hero gradient */
+.hero-gradient {
+  background:
+    radial-gradient(
+      ellipse at 50% 0%,
+      rgba(26, 86, 255, 0.15) 0%,
+      transparent 60%
+    ),
+    radial-gradient(
+      ellipse at 80% 50%,
+      rgba(168, 85, 247, 0.08) 0%,
+      transparent 50%
+    ),
+    var(--color-bg-base);
+}
+
+/* Card hover glow */
+.card-glow:hover {
+  box-shadow:
+    0 0 0 1px rgba(26, 86, 255, 0.2),
+    0 4px 24px rgba(26, 86, 255, 0.08);
+}
