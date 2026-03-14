@@ -3,15 +3,12 @@
 import { useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import type { Campaign, TopClip } from "@/types";
-import { cn } from "@/lib/utils";
+import { cn, formatCurrency, formatNumber, formatCountdown } from "@/lib/utils";
 import {
-  formatCurrency,
-  formatNumber,
-  formatCountdown,
   getCampaignTypeBadge,
   getCampaignGoalLabel,
   getStatusBadge,
-} from "@/lib/utils";
+} from "@/lib/status-config";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";

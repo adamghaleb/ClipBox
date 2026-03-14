@@ -1,17 +1,17 @@
+import { forwardRef } from "react";
 import { cn } from "@/lib/utils";
 
-export function Card({
-  children,
-  className,
-  hover = false,
-  ...props
-}: React.HTMLAttributes<HTMLDivElement> & { hover?: boolean }) {
+export const Card = forwardRef<
+  HTMLDivElement,
+  React.HTMLAttributes<HTMLDivElement> & { hover?: boolean }
+>(function Card({ children, className, hover = false, ...props }, ref) {
   return (
     <div
+      ref={ref}
       className={cn(
-        "rounded-2xl border border-border bg-bg-card",
+        "rounded-2xl border border-border bg-bg-card shadow-sm transition-all duration-300",
         hover &&
-          "card-glow transition-all duration-200 cursor-pointer hover:bg-bg-card-hover",
+          "card-hover cursor-pointer hover:bg-bg-card-hover hover:scale-[1.01]",
         className,
       )}
       {...props}
@@ -19,7 +19,7 @@ export function Card({
       {children}
     </div>
   );
-}
+});
 
 export function CardHeader({
   children,

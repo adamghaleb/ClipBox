@@ -6,11 +6,11 @@ import { Progress } from "@/components/ui/progress";
 import { PlatformIconRow } from "@/components/ui/platform-icon";
 
 const gradients = [
-  "from-brand/30 to-status-purple/20",
-  "from-status-purple/30 to-brand/20",
-  "from-status-green/20 to-brand/20",
-  "from-status-amber/20 to-status-red/10",
-  "from-brand/20 to-status-blue/20",
+  "from-brand/40 to-status-purple/25 dark:from-brand/70 dark:to-status-purple/50",
+  "from-status-purple/35 to-brand/25 dark:from-status-purple/60 dark:to-brand/45",
+  "from-status-green/30 to-brand/25 dark:from-status-green/55 dark:to-brand/40",
+  "from-status-amber/30 to-status-red/15 dark:from-status-amber/55 dark:to-status-red/35",
+  "from-brand/30 to-status-blue/25 dark:from-brand/55 dark:to-status-blue/45",
 ];
 
 export function LandingCampaignCard({
@@ -26,13 +26,16 @@ export function LandingCampaignCard({
   const gradient = gradients[index % gradients.length];
 
   return (
-    <Link href="#" className="block flex-shrink-0 w-[280px] group">
-      <div className="rounded-2xl border border-border bg-bg-card card-glow transition-all duration-200 hover:bg-bg-card-hover overflow-hidden">
+    <Link
+      href={`/campaigns/${campaign.id}`}
+      className="block flex-shrink-0 w-[280px] group"
+    >
+      <div className="rounded-2xl border border-border bg-bg-card card-hover transition-all duration-200 hover:bg-bg-card-hover overflow-hidden">
         {/* Thumbnail placeholder */}
         <div
           className={`h-36 w-full bg-gradient-to-br ${gradient} relative overflow-hidden`}
         >
-          <div className="absolute inset-0 bg-bg-base/20" />
+          <div className="absolute inset-0 bg-bg-base/10 dark:bg-bg-base/5" />
           <div className="absolute bottom-3 left-3">
             <Badge
               variant={campaign.status === "ENDING_SOON" ? "amber" : "green"}
@@ -90,8 +93,8 @@ export function SummaryCard({
   totalCampaigns: number;
 }) {
   return (
-    <Link href="#" className="block flex-shrink-0 w-[280px] group">
-      <div className="rounded-2xl border border-border bg-bg-elevated h-full flex flex-col items-center justify-center p-6 text-center card-glow transition-all duration-200 hover:bg-bg-card-hover min-h-[340px]">
+    <Link href="/campaigns" className="block flex-shrink-0 w-[280px] group">
+      <div className="rounded-2xl border border-border bg-bg-elevated h-full flex flex-col items-center justify-center p-6 text-center card-hover transition-all duration-200 hover:bg-bg-card-hover min-h-[340px]">
         <div className="text-3xl font-bold text-text-primary mb-2">
           {totalEarnings}
         </div>

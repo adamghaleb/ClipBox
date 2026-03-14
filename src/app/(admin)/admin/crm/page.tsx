@@ -1,65 +1,12 @@
 "use client";
 
 import { useState } from "react";
+import { useDB } from "@/lib/supabase/db";
+import type { CrmEntry } from "@/lib/supabase/db";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Plus, ExternalLink } from "lucide-react";
-
-type CrmEntry = {
-  id: string;
-  brandName: string;
-  contactName: string;
-  contactEmail: string;
-  brief: string;
-  status: "new" | "in_progress" | "launched" | "closed";
-  campaignId?: string;
-  createdAt: string;
-};
-
-const mockCrm: CrmEntry[] = [
-  {
-    id: "crm_1",
-    brandName: "Epic Games",
-    contactName: "Sarah Chen",
-    contactEmail: "sarah@epic.com",
-    brief:
-      "Fortnite Chapter 6 launch campaign — need 500+ clippers, $100K budget, 2-week window",
-    status: "in_progress",
-    createdAt: "2026-03-05",
-  },
-  {
-    id: "crm_2",
-    brandName: "Hypixel Studios",
-    contactName: "Mike Torres",
-    contactEmail: "mike@hypixel.net",
-    brief:
-      "Hytale closed beta campaign — scripted voiceover creators, $25K budget",
-    status: "new",
-    createdAt: "2026-03-07",
-  },
-  {
-    id: "crm_3",
-    brandName: "MrBeast",
-    contactName: "Reed Duchscher",
-    contactEmail: "reed@nightmedia.co",
-    brief:
-      "Beast Games Season 2 clip campaign — $50K deposited, launched Feb 15",
-    status: "launched",
-    campaignId: "camp_1",
-    createdAt: "2026-02-10",
-  },
-  {
-    id: "crm_4",
-    brandName: "G Fuel",
-    contactName: "Alex Johnson",
-    contactEmail: "alex@gfuel.com",
-    brief:
-      "Light integration campaign for gaming creators — product placement, $15K budget",
-    status: "closed",
-    createdAt: "2026-01-20",
-  },
-];
 
 const statusConfig: Record<
   CrmEntry["status"],
@@ -71,14 +18,51 @@ const statusConfig: Record<
   closed: { label: "Closed", variant: "gray" },
 };
 
+const statusOptions: CrmEntry["status"][] = [
+  "new",
+  "in_progress",
+  "launched",
+  "closed",
+];
+
 export default function AdminCrmPage() {
+  const crmEntries = useDB((s) => s.crmEntries);
+  const createCrmEntry = useDB((s) => s.createCrmEntry);
+  const updateCrmStatus = useDB((s) => s.updateCrmStatus);
+
   const [showForm, setShowForm] = useState(false);
+  const [brandName, setBrandName] = useState("");
+  const [contactName, setContactName] = useState("");
+  const [contactEmail, setContactEmail] = useState("");
+  const [brief, setBrief] = useState("");
+
+  function handleSave() {
+    if (!brandName || !contactName || !contactEmail || !brief) return;
+    createCrmEntry({
+      brandName,
+      contactName,
+      contactEmail,
+      brief,
+      status: "new",
+    });
+    setBrandName("");
+    setContactName("");
+    setContactEmail("");
+    setBrief("");
+    setShowForm(false);
+  }
+
+  function handleStatusChange(id: string, newStatus: CrmEntry["status"]) {
+    updateCrmStatus(id, newStatus);
+  }
 
   return (
     <div>
       <div className="flex items-center justify-between mb-6">
         <div>
-          <h1 className="text-2xl font-bold">Campaign Intake CRM</h1>
+          <h1 className="text-2xl font-bold text-text-primary">
+            Campaign Intake CRM
+          </h1>
           <p className="text-text-secondary text-sm mt-1">
             Track inbound campaign requests from brand partners
           </p>
@@ -94,23 +78,37 @@ export default function AdminCrmPage() {
             <input
               className="bg-bg-elevated border border-border rounded-xl px-4 py-2.5 text-text-primary placeholder:text-text-muted focus:border-brand focus:outline-none"
               placeholder="Brand Name"
+              value={brandName}
+              onChange={(e) => setBrandName(e.target.value)}
             />
             <input
               className="bg-bg-elevated border border-border rounded-xl px-4 py-2.5 text-text-primary placeholder:text-text-muted focus:border-brand focus:outline-none"
               placeholder="Contact Name"
+              value={contactName}
+              onChange={(e) => setContactName(e.target.value)}
             />
           </div>
           <input
             className="w-full bg-bg-elevated border border-border rounded-xl px-4 py-2.5 text-text-primary placeholder:text-text-muted focus:border-brand focus:outline-none"
             placeholder="Contact Email"
             type="email"
+            value={contactEmail}
+            onChange={(e) => setContactEmail(e.target.value)}
           />
           <textarea
             className="w-full bg-bg-elevated border border-border rounded-xl px-4 py-2.5 text-text-primary placeholder:text-text-muted focus:border-brand focus:outline-none min-h-[80px] resize-y"
             placeholder="Brief summary of the campaign request..."
+            value={brief}
+            onChange={(e) => setBrief(e.target.value)}
           />
           <div className="flex gap-2">
-            <Button size="sm">Save Request</Button>
+            <Button
+              size="sm"
+              onClick={handleSave}
+              disabled={!brandName || !contactName || !contactEmail || !brief}
+            >
+              Save Request
+            </Button>
             <Button
               variant="ghost"
               size="sm"
@@ -123,7 +121,7 @@ export default function AdminCrmPage() {
       )}
 
       <div className="space-y-3">
-        {mockCrm.map((entry) => {
+        {crmEntries.map((entry) => {
           const status = statusConfig[entry.status];
           return (
             <Card key={entry.id} className="p-5">
@@ -142,11 +140,29 @@ export default function AdminCrmPage() {
                     <span>Added {entry.createdAt}</span>
                   </div>
                 </div>
-                {entry.campaignId && (
-                  <Button variant="ghost" size="sm">
-                    <ExternalLink className="w-3.5 h-3.5" /> View Campaign
-                  </Button>
-                )}
+                <div className="flex items-center gap-2 shrink-0 ml-4">
+                  <select
+                    value={entry.status}
+                    onChange={(e) =>
+                      handleStatusChange(
+                        entry.id,
+                        e.target.value as CrmEntry["status"],
+                      )
+                    }
+                    className="bg-bg-elevated border border-border rounded-lg px-3 py-1.5 text-xs text-text-primary focus:border-brand focus:outline-none transition-colors appearance-none cursor-pointer"
+                  >
+                    {statusOptions.map((opt) => (
+                      <option key={opt} value={opt}>
+                        {statusConfig[opt].label}
+                      </option>
+                    ))}
+                  </select>
+                  {entry.campaignId && (
+                    <Button variant="ghost" size="sm">
+                      <ExternalLink className="w-3.5 h-3.5" /> View Campaign
+                    </Button>
+                  )}
+                </div>
               </div>
             </Card>
           );

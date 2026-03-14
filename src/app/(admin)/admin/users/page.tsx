@@ -1,88 +1,41 @@
 "use client";
 
 import { useState } from "react";
+import { useDB } from "@/lib/supabase/db";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Search, Shield, Ban, Eye } from "lucide-react";
 
-const mockUsers = [
-  {
-    id: "u1",
-    username: "clipmaster_pro",
-    email: "clip@example.com",
-    approvalRate: 92,
-    totalSubmissions: 48,
-    lifetimeEarnings: 3240,
-    verifiedPlatforms: ["TIKTOK", "YOUTUBE"],
-    joinDate: "2026-01-15",
-    status: "active",
-    flags: 0,
-  },
-  {
-    id: "u2",
-    username: "viral_edits",
-    email: "viral@example.com",
-    approvalRate: 78,
-    totalSubmissions: 23,
-    lifetimeEarnings: 1120,
-    verifiedPlatforms: ["TIKTOK", "INSTAGRAM"],
-    joinDate: "2026-02-01",
-    status: "active",
-    flags: 1,
-  },
-  {
-    id: "u3",
-    username: "shorts_king",
-    email: "shorts@example.com",
-    approvalRate: 85,
-    totalSubmissions: 67,
-    lifetimeEarnings: 5890,
-    verifiedPlatforms: ["YOUTUBE"],
-    joinDate: "2025-12-10",
-    status: "active",
-    flags: 0,
-  },
-  {
-    id: "u4",
-    username: "botty_mcbotface",
-    email: "bot@example.com",
-    approvalRate: 12,
-    totalSubmissions: 8,
-    lifetimeEarnings: 45,
-    verifiedPlatforms: ["TIKTOK"],
-    joinDate: "2026-03-01",
-    status: "suspended",
-    flags: 3,
-  },
-  {
-    id: "u5",
-    username: "mc_clipper",
-    email: "mc@example.com",
-    approvalRate: 65,
-    totalSubmissions: 15,
-    lifetimeEarnings: 420,
-    verifiedPlatforms: ["TIKTOK", "YOUTUBE", "INSTAGRAM"],
-    joinDate: "2026-02-20",
-    status: "active",
-    flags: 0,
-  },
-];
-
 export default function AdminUsersPage() {
+  const users = useDB((s) => s.users);
+  const updateUserStatus = useDB((s) => s.updateUserStatus);
+
   const [search, setSearch] = useState("");
-  const filtered = mockUsers.filter(
+
+  // Only show creator users in the management table
+  const creatorUsers = users.filter((u) => u.role === "creator");
+  const filtered = creatorUsers.filter(
     (u) =>
       u.username.toLowerCase().includes(search.toLowerCase()) ||
       u.email.toLowerCase().includes(search.toLowerCase()),
   );
 
+  function handleToggleStatus(userId: string, currentStatus: string) {
+    updateUserStatus(
+      userId,
+      currentStatus === "active" ? "suspended" : "active",
+    );
+  }
+
   return (
     <div>
       <div className="flex items-center justify-between mb-6">
-        <h1 className="text-2xl font-bold">User Management</h1>
+        <h1 className="text-2xl font-bold text-text-primary">
+          User Management
+        </h1>
         <div className="text-sm text-text-muted">
-          {mockUsers.length} total users
+          {creatorUsers.length} total users
         </div>
       </div>
 
@@ -101,28 +54,28 @@ export default function AdminUsersPage() {
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-border">
-                <th className="text-left px-4 py-3 text-text-muted font-medium">
+                <th className="text-left px-4 py-3 text-text-secondary font-medium">
                   User
                 </th>
-                <th className="text-left px-4 py-3 text-text-muted font-medium">
+                <th className="text-left px-4 py-3 text-text-secondary font-medium">
                   Status
                 </th>
-                <th className="text-right px-4 py-3 text-text-muted font-medium">
+                <th className="text-right px-4 py-3 text-text-secondary font-medium">
                   Approval
                 </th>
-                <th className="text-right px-4 py-3 text-text-muted font-medium">
+                <th className="text-right px-4 py-3 text-text-secondary font-medium">
                   Submissions
                 </th>
-                <th className="text-right px-4 py-3 text-text-muted font-medium">
+                <th className="text-right px-4 py-3 text-text-secondary font-medium">
                   Earnings
                 </th>
-                <th className="text-left px-4 py-3 text-text-muted font-medium">
+                <th className="text-left px-4 py-3 text-text-secondary font-medium">
                   Platforms
                 </th>
-                <th className="text-right px-4 py-3 text-text-muted font-medium">
+                <th className="text-right px-4 py-3 text-text-secondary font-medium">
                   Flags
                 </th>
-                <th className="text-right px-4 py-3 text-text-muted font-medium">
+                <th className="text-right px-4 py-3 text-text-secondary font-medium">
                   Actions
                 </th>
               </tr>
@@ -131,7 +84,7 @@ export default function AdminUsersPage() {
               {filtered.map((u) => (
                 <tr
                   key={u.id}
-                  className="border-b border-border hover:bg-bg-elevated/50 transition-colors"
+                  className="border-b border-border hover:bg-brand/[0.03] transition-colors"
                 >
                   <td className="px-4 py-3">
                     <div className="font-medium">{u.username}</div>
@@ -182,12 +135,14 @@ export default function AdminUsersPage() {
                       <button
                         className="p-1.5 hover:bg-bg-elevated rounded-lg transition-colors cursor-pointer"
                         title="View Profile"
+                        aria-label="View Profile"
                       >
                         <Eye className="w-3.5 h-3.5 text-text-muted" />
                       </button>
                       <button
                         className="p-1.5 hover:bg-bg-elevated rounded-lg transition-colors cursor-pointer"
                         title="Adjust Trust Score"
+                        aria-label="Adjust Trust Score"
                       >
                         <Shield className="w-3.5 h-3.5 text-text-muted" />
                       </button>
@@ -196,8 +151,20 @@ export default function AdminUsersPage() {
                         title={
                           u.status === "active" ? "Suspend" : "Lift Suspension"
                         }
+                        aria-label={
+                          u.status === "active"
+                            ? "Suspend User"
+                            : "Lift Suspension"
+                        }
+                        onClick={() => handleToggleStatus(u.id, u.status)}
                       >
-                        <Ban className="w-3.5 h-3.5 text-text-muted" />
+                        <Ban
+                          className={`w-3.5 h-3.5 ${
+                            u.status === "suspended"
+                              ? "text-status-red"
+                              : "text-text-muted"
+                          }`}
+                        />
                       </button>
                     </div>
                   </td>

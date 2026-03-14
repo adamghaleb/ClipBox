@@ -76,48 +76,6 @@ export function calculateEarnings(views: number, cpmRate: number): number {
   return (views / 1000) * cpmRate;
 }
 
-export function getApprovalLabel(rate: number, totalSubmissions: number) {
-  if (totalSubmissions < 5) return { label: "Building", color: "gray" };
-  if (rate >= 90) return { label: "Excellent", color: "green" };
-  if (rate >= 80) return { label: "Great", color: "green" };
-  if (rate >= 65) return { label: "Good", color: "blue" };
-  if (rate >= 40) return { label: "Fair", color: "amber" };
-  return { label: "New", color: "gray" };
-}
-
-export function getCampaignTypeBadge(type: string) {
-  const map: Record<string, { label: string; color: string }> = {
-    GAMEPLAY: { label: "Gameplay", color: "green" },
-    EXISTING_CONTENT: { label: "Existing Content", color: "blue" },
-    SCRIPTED_VOICEOVER: { label: "Voiceover", color: "purple" },
-    LIGHT_INTEGRATION: { label: "Brand Integration", color: "amber" },
-  };
-  return map[type] || { label: type, color: "gray" };
-}
-
-export function getCampaignGoalLabel(goal: string) {
-  const map: Record<string, string> = {
-    UGC_PLAYER_ACQUISITION: "Player Acquisition",
-    PC_PLAYER_ACQUISITION: "Player Acquisition",
-    YOUTUBE_VIEWS: "YouTube Views",
-    BRAND_AWARENESS: "Brand Awareness",
-    EVENT_LAUNCH_HYPE: "Event / Launch",
-  };
-  return map[goal] || goal;
-}
-
-export function getStatusBadge(status: string) {
-  const map: Record<string, { label: string; color: string }> = {
-    ACTIVE: { label: "Active", color: "green" },
-    ENDING_SOON: { label: "Ending Soon", color: "amber" },
-    ENDED: { label: "Ended", color: "gray" },
-    DRAFT: { label: "Draft", color: "gray" },
-    PAUSED: { label: "Paused", color: "amber" },
-    PENDING_DEPOSIT: { label: "Pending Deposit", color: "amber" },
-  };
-  return map[status] || { label: status, color: "gray" };
-}
-
 export async function fetchWithRetry(
   url: string,
   options?: RequestInit,

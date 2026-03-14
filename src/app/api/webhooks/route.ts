@@ -1,23 +1,30 @@
 import { NextResponse } from "next/server";
+import Stripe from "stripe";
 
-// Stripe webhook handler stub
+const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!);
+
+// Stripe webhook handler
 export async function POST(request: Request) {
   const body = await request.text();
-  const signature = request.headers.get("stripe-signature");
+  const sig = request.headers.get("stripe-signature");
 
-  if (!signature) {
-    return NextResponse.json(
-      { error: "Missing stripe-signature header" },
-      { status: 400 },
-    );
+  if (!sig) {
+    return NextResponse.json({ error: "Missing signature" }, { status: 400 });
   }
 
-  // In production: verify signature with stripe.webhooks.constructEvent()
-  // Handle events: payment_intent.succeeded, payout.paid, etc.
+  let event: Stripe.Event;
+  try {
+    event = stripe.webhooks.constructEvent(
+      body,
+      sig,
+      process.env.STRIPE_WEBHOOK_SECRET!,
+    );
+  } catch (err) {
+    console.error("Webhook signature verification failed:", err);
+    return NextResponse.json({ error: "Invalid signature" }, { status: 400 });
+  }
 
   try {
-    const event = JSON.parse(body);
-
     switch (event.type) {
       case "payment_intent.succeeded":
         // Process campaign deposit

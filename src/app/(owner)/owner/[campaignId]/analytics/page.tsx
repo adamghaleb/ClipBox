@@ -1,78 +1,13 @@
 "use client";
 
-import { use } from "react";
-import { mockCampaigns, mockTopClips } from "@/lib/mock-data";
+import { use, useMemo, useState } from "react";
+import { useDB } from "@/lib/supabase/db";
 import { Card } from "@/components/ui/card";
 import { StatCard } from "@/components/dashboard/stat-card";
 import { Badge } from "@/components/ui/badge";
 import { PlatformIcon } from "@/components/ui/platform-icon";
 import { formatCurrency, formatNumber } from "@/lib/utils";
-
-// Mock creator leaderboard data
-const mockCreatorLeaderboard = [
-  {
-    username: "clipmaster_pro",
-    approvalRate: 96,
-    views: 2_140_000,
-    earnings: 4280,
-    submissions: 24,
-  },
-  {
-    username: "viral_edits",
-    approvalRate: 91,
-    views: 1_450_000,
-    earnings: 2900,
-    submissions: 18,
-  },
-  {
-    username: "shorts_king",
-    approvalRate: 88,
-    views: 980_000,
-    earnings: 1960,
-    submissions: 15,
-  },
-  {
-    username: "gamerclips_tv",
-    approvalRate: 84,
-    views: 720_000,
-    earnings: 1440,
-    submissions: 12,
-  },
-  {
-    username: "reelmaker",
-    approvalRate: 92,
-    views: 610_000,
-    earnings: 1220,
-    submissions: 9,
-  },
-  {
-    username: "hype_shorts",
-    approvalRate: 79,
-    views: 490_000,
-    earnings: 980,
-    submissions: 14,
-  },
-  {
-    username: "cliplord_99",
-    approvalRate: 87,
-    views: 380_000,
-    earnings: 760,
-    submissions: 8,
-  },
-  {
-    username: "edit_queen",
-    approvalRate: 95,
-    views: 310_000,
-    earnings: 620,
-    submissions: 6,
-  },
-];
-
-// Mock views over time (last 14 days)
-const mockViewsOverTime = [
-  120_000, 280_000, 450_000, 380_000, 620_000, 840_000, 1_100_000, 950_000,
-  1_300_000, 1_580_000, 1_420_000, 1_720_000, 1_900_000, 2_100_000,
-];
+type SortField = "views" | "earnings";
 
 export default function CampaignAnalyticsPage({
   params,
@@ -80,7 +15,113 @@ export default function CampaignAnalyticsPage({
   params: Promise<{ campaignId: string }>;
 }) {
   const { campaignId } = use(params);
-  const campaign = mockCampaigns.find((c) => c.id === campaignId);
+  const campaigns = useDB((s) => s.campaigns);
+  const allSubmissions = useDB((s) => s.submissions);
+  const users = useDB((s) => s.users);
+
+  const [clipSort, setClipSort] = useState<SortField>("views");
+
+  const campaign = campaigns.find((c) => c.id === campaignId);
+
+  // All submissions for this campaign
+  const campaignSubmissions = useMemo(
+    () => allSubmissions.filter((s) => s.campaignId === campaignId),
+    [allSubmissions, campaignId],
+  );
+
+  // Derived metrics
+  const metrics = useMemo(() => {
+    const approvedSubs = campaignSubmissions.filter(
+      (s) => s.status === "APPROVED",
+    );
+    const totalViews = approvedSubs.reduce((sum, s) => sum + s.views, 0);
+    const totalPaid = approvedSubs.reduce(
+      (sum, s) => sum + s.estimatedEarnings,
+      0,
+    );
+    const effectiveCpm = totalViews > 0 ? (totalPaid / totalViews) * 1000 : 0;
+    const totalSubmissionCount = campaignSubmissions.length;
+    const approvedCount = approvedSubs.length;
+    const approvalRate =
+      totalSubmissionCount > 0
+        ? Math.round((approvedCount / totalSubmissionCount) * 100)
+        : 0;
+    const activeCreators = new Set(campaignSubmissions.map((s) => s.userId))
+      .size;
+    const creatorBudget = campaign ? campaign.totalDeposited * 0.8 : 0;
+    const budgetRemaining = creatorBudget - totalPaid;
+
+    return {
+      totalViews,
+      totalPaid,
+      effectiveCpm,
+      totalSubmissionCount,
+      approvedCount,
+      approvalRate,
+      activeCreators,
+      creatorBudget,
+      budgetRemaining,
+    };
+  }, [campaignSubmissions, campaign]);
+
+  // Top performing clips — approved submissions sorted by views
+  const topClips = useMemo(() => {
+    const approved = campaignSubmissions.filter(
+      (s) => s.status === "APPROVED" || s.status === "PENDING",
+    );
+    return [...approved]
+      .sort((a, b) =>
+        clipSort === "views"
+          ? b.views - a.views
+          : b.estimatedEarnings - a.estimatedEarnings,
+      )
+      .slice(0, 10);
+  }, [campaignSubmissions, clipSort]);
+
+  // Creator leaderboard — aggregate by userId
+  const creatorLeaderboard = useMemo(() => {
+    const creatorMap = new Map<
+      string,
+      {
+        userId: string;
+        username: string;
+        totalViews: number;
+        totalEarnings: number;
+        submissionCount: number;
+        approvedCount: number;
+      }
+    >();
+
+    for (const sub of campaignSubmissions) {
+      const existing = creatorMap.get(sub.userId);
+      if (existing) {
+        existing.totalViews += sub.status === "APPROVED" ? sub.views : 0;
+        existing.totalEarnings +=
+          sub.status === "APPROVED" ? sub.estimatedEarnings : 0;
+        existing.submissionCount += 1;
+        existing.approvedCount += sub.status === "APPROVED" ? 1 : 0;
+      } else {
+        creatorMap.set(sub.userId, {
+          userId: sub.userId,
+          username: sub.username,
+          totalViews: sub.status === "APPROVED" ? sub.views : 0,
+          totalEarnings: sub.status === "APPROVED" ? sub.estimatedEarnings : 0,
+          submissionCount: 1,
+          approvedCount: sub.status === "APPROVED" ? 1 : 0,
+        });
+      }
+    }
+
+    return [...creatorMap.values()]
+      .sort((a, b) => b.totalViews - a.totalViews)
+      .map((c) => ({
+        ...c,
+        approvalRate:
+          c.submissionCount > 0
+            ? Math.round((c.approvedCount / c.submissionCount) * 100)
+            : 0,
+      }));
+  }, [campaignSubmissions]);
 
   if (!campaign) {
     return (
@@ -90,19 +131,22 @@ export default function CampaignAnalyticsPage({
     );
   }
 
-  const budgetRemaining = campaign.creatorBudget - campaign.totalPaidOut;
-  const effectiveCpm =
-    campaign.totalViews > 0
-      ? (campaign.totalPaidOut / campaign.totalViews) * 1000
-      : 0;
-  const totalSubmissions = 142; // mock
-  const approvedCount = 118; // mock
-  const approvalRate =
-    totalSubmissions > 0
-      ? Math.round((approvedCount / totalSubmissions) * 100)
-      : 0;
+  // SVG chart — generate fake daily views from seed data for visual purposes
+  const mockViewsOverTime = useMemo(() => {
+    const totalViews = metrics.totalViews || campaign.totalViews;
+    const days = 14;
+    const data: number[] = [];
+    let cumulative = 0;
+    for (let i = 0; i < days; i++) {
+      const progress = (i + 1) / days;
+      const daily =
+        (totalViews / days) * (0.5 + progress) * (0.8 + Math.random() * 0.4);
+      cumulative += daily;
+      data.push(Math.round(cumulative));
+    }
+    return data;
+  }, [metrics.totalViews, campaign.totalViews]);
 
-  // SVG chart dimensions
   const chartWidth = 800;
   const chartHeight = 200;
   const maxViews = Math.max(...mockViewsOverTime);
@@ -129,49 +173,51 @@ export default function CampaignAnalyticsPage({
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
         <StatCard
           title="Total Views"
-          value={formatNumber(campaign.totalViews)}
+          value={formatNumber(metrics.totalViews || campaign.totalViews)}
           valueColor="white"
         />
         <StatCard
           title="Total Paid"
-          value={formatCurrency(campaign.totalPaidOut)}
+          value={formatCurrency(metrics.totalPaid || campaign.totalPaidOut)}
           valueColor="green"
         />
         <StatCard
-          title="Platform Fee"
-          value={formatCurrency(campaign.platformFee)}
+          title="Platform Fee (20%)"
+          value={formatCurrency(campaign.totalDeposited * 0.2)}
           valueColor="amber"
         />
         <StatCard
           title="Effective CPM"
-          value={`$${effectiveCpm.toFixed(2)}`}
+          value={`$${metrics.effectiveCpm.toFixed(2)}`}
           valueColor="blue"
         />
         <StatCard
           title="Total Submissions"
-          value={totalSubmissions.toString()}
+          value={(
+            metrics.totalSubmissionCount || campaign.totalSubmissions
+          ).toString()}
           valueColor="white"
         />
         <StatCard
           title="Approved"
-          value={approvedCount.toString()}
+          value={metrics.approvedCount.toString()}
           valueColor="green"
         />
         <StatCard
           title="Approval Rate"
-          value={`${approvalRate}%`}
+          value={`${metrics.approvalRate || campaign.approvalRate}%`}
           valueColor="green"
         />
         <StatCard
           title="Active Creators"
-          value={formatNumber(campaign.totalCreators)}
+          value={formatNumber(metrics.activeCreators || campaign.totalCreators)}
           valueColor="blue"
         />
         <StatCard
           title="Budget Remaining"
-          value={formatCurrency(budgetRemaining)}
-          valueColor={budgetRemaining < 1000 ? "amber" : "white"}
-          subtitle={`of ${formatCurrency(campaign.creatorBudget)}`}
+          value={formatCurrency(metrics.budgetRemaining)}
+          valueColor={metrics.budgetRemaining < 1000 ? "amber" : "white"}
+          subtitle={`of ${formatCurrency(metrics.creatorBudget)}`}
         />
       </div>
 
@@ -241,43 +287,77 @@ export default function CampaignAnalyticsPage({
 
       {/* Top Performing Clips */}
       <Card>
-        <div className="px-5 pt-5 pb-3">
+        <div className="px-5 pt-5 pb-3 flex items-center justify-between">
           <h2 className="text-lg font-semibold text-text-primary">
             Top Performing Clips
           </h2>
+          <div className="flex gap-1">
+            <button
+              type="button"
+              onClick={() => setClipSort("views")}
+              className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
+                clipSort === "views"
+                  ? "bg-brand/10 text-brand"
+                  : "text-text-muted hover:text-text-secondary"
+              }`}
+            >
+              By Views
+            </button>
+            <button
+              type="button"
+              onClick={() => setClipSort("earnings")}
+              className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
+                clipSort === "earnings"
+                  ? "bg-brand/10 text-brand"
+                  : "text-text-muted hover:text-text-secondary"
+              }`}
+            >
+              By Earnings
+            </button>
+          </div>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-border text-left">
-                <th className="whitespace-nowrap px-5 py-3 font-medium text-text-muted">
+                <th className="whitespace-nowrap px-5 py-3 font-medium text-text-secondary">
                   #
                 </th>
-                <th className="whitespace-nowrap px-5 py-3 font-medium text-text-muted">
+                <th className="whitespace-nowrap px-5 py-3 font-medium text-text-secondary">
                   Platform
                 </th>
-                <th className="whitespace-nowrap px-5 py-3 font-medium text-text-muted">
+                <th className="whitespace-nowrap px-5 py-3 font-medium text-text-secondary">
                   Creator
                 </th>
-                <th className="whitespace-nowrap px-5 py-3 font-medium text-text-muted text-right">
+                <th className="whitespace-nowrap px-5 py-3 font-medium text-text-secondary">
+                  Status
+                </th>
+                <th className="whitespace-nowrap px-5 py-3 font-medium text-text-secondary text-right">
                   Views
                 </th>
-                <th className="whitespace-nowrap px-5 py-3 font-medium text-text-muted text-right">
+                <th className="whitespace-nowrap px-5 py-3 font-medium text-text-secondary text-right">
                   Earnings
                 </th>
-                <th className="whitespace-nowrap px-5 py-3 font-medium text-text-muted">
+                <th className="whitespace-nowrap px-5 py-3 font-medium text-text-secondary">
                   Link
                 </th>
               </tr>
             </thead>
             <tbody>
-              {mockTopClips
-                .sort((a, b) => b.viewCount - a.viewCount)
-                .slice(0, 10)
-                .map((clip, i) => (
+              {topClips.length === 0 ? (
+                <tr>
+                  <td
+                    colSpan={7}
+                    className="px-5 py-8 text-center text-text-muted"
+                  >
+                    No submissions yet
+                  </td>
+                </tr>
+              ) : (
+                topClips.map((clip, i) => (
                   <tr
                     key={clip.id}
-                    className="border-b border-border last:border-0 transition-colors hover:bg-bg-elevated/50"
+                    className="border-b border-border last:border-0 transition-colors hover:bg-brand/[0.03]"
                   >
                     <td className="whitespace-nowrap px-5 py-3 text-text-muted">
                       {i + 1}
@@ -286,10 +366,27 @@ export default function CampaignAnalyticsPage({
                       <PlatformIcon platform={clip.platform} showLabel />
                     </td>
                     <td className="whitespace-nowrap px-5 py-3 text-text-primary font-medium">
-                      {clip.creatorUsername}
+                      {clip.username}
+                    </td>
+                    <td className="whitespace-nowrap px-5 py-3">
+                      <Badge
+                        variant={
+                          clip.status === "APPROVED"
+                            ? "green"
+                            : clip.status === "PENDING"
+                              ? "amber"
+                              : "gray"
+                        }
+                      >
+                        {clip.status === "APPROVED"
+                          ? "Approved"
+                          : clip.status === "PENDING"
+                            ? "Pending"
+                            : clip.status}
+                      </Badge>
                     </td>
                     <td className="whitespace-nowrap px-5 py-3 text-right text-text-secondary">
-                      {formatNumber(clip.viewCount)}
+                      {formatNumber(clip.views)}
                     </td>
                     <td className="whitespace-nowrap px-5 py-3 text-right text-status-green">
                       {formatCurrency(clip.estimatedEarnings)}
@@ -305,7 +402,8 @@ export default function CampaignAnalyticsPage({
                       </a>
                     </td>
                   </tr>
-                ))}
+                ))
+              )}
             </tbody>
           </table>
         </div>
@@ -322,63 +420,74 @@ export default function CampaignAnalyticsPage({
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-border text-left">
-                <th className="whitespace-nowrap px-5 py-3 font-medium text-text-muted">
+                <th className="whitespace-nowrap px-5 py-3 font-medium text-text-secondary">
                   Creator
                 </th>
-                <th className="whitespace-nowrap px-5 py-3 font-medium text-text-muted text-right">
+                <th className="whitespace-nowrap px-5 py-3 font-medium text-text-secondary text-right">
                   Approval Rate
                 </th>
-                <th className="whitespace-nowrap px-5 py-3 font-medium text-text-muted text-right">
+                <th className="whitespace-nowrap px-5 py-3 font-medium text-text-secondary text-right">
                   Views
                 </th>
-                <th className="whitespace-nowrap px-5 py-3 font-medium text-text-muted text-right">
+                <th className="whitespace-nowrap px-5 py-3 font-medium text-text-secondary text-right">
                   Earnings
                 </th>
-                <th className="whitespace-nowrap px-5 py-3 font-medium text-text-muted text-right">
+                <th className="whitespace-nowrap px-5 py-3 font-medium text-text-secondary text-right">
                   Submissions
                 </th>
               </tr>
             </thead>
             <tbody>
-              {mockCreatorLeaderboard.map((creator) => (
-                <tr
-                  key={creator.username}
-                  className="border-b border-border last:border-0 transition-colors hover:bg-bg-elevated/50"
-                >
-                  <td className="whitespace-nowrap px-5 py-3">
-                    <div className="flex items-center gap-3">
-                      <div className="flex h-8 w-8 items-center justify-center rounded-full bg-brand/10 text-xs font-semibold text-brand">
-                        {creator.username.charAt(0).toUpperCase()}
-                      </div>
-                      <span className="font-medium text-text-primary">
-                        {creator.username}
-                      </span>
-                    </div>
-                  </td>
-                  <td className="whitespace-nowrap px-5 py-3 text-right">
-                    <Badge
-                      variant={
-                        creator.approvalRate >= 90
-                          ? "green"
-                          : creator.approvalRate >= 80
-                            ? "blue"
-                            : "amber"
-                      }
-                    >
-                      {creator.approvalRate}%
-                    </Badge>
-                  </td>
-                  <td className="whitespace-nowrap px-5 py-3 text-right text-text-secondary">
-                    {formatNumber(creator.views)}
-                  </td>
-                  <td className="whitespace-nowrap px-5 py-3 text-right text-status-green">
-                    {formatCurrency(creator.earnings)}
-                  </td>
-                  <td className="whitespace-nowrap px-5 py-3 text-right text-text-secondary">
-                    {creator.submissions}
+              {creatorLeaderboard.length === 0 ? (
+                <tr>
+                  <td
+                    colSpan={5}
+                    className="px-5 py-8 text-center text-text-muted"
+                  >
+                    No creators yet
                   </td>
                 </tr>
-              ))}
+              ) : (
+                creatorLeaderboard.map((creator) => (
+                  <tr
+                    key={creator.userId}
+                    className="border-b border-border last:border-0 transition-colors hover:bg-brand/[0.03]"
+                  >
+                    <td className="whitespace-nowrap px-5 py-3">
+                      <div className="flex items-center gap-3">
+                        <div className="flex h-8 w-8 items-center justify-center rounded-full bg-brand/10 text-xs font-semibold text-brand">
+                          {creator.username.charAt(0).toUpperCase()}
+                        </div>
+                        <span className="font-medium text-text-primary">
+                          {creator.username}
+                        </span>
+                      </div>
+                    </td>
+                    <td className="whitespace-nowrap px-5 py-3 text-right">
+                      <Badge
+                        variant={
+                          creator.approvalRate >= 90
+                            ? "green"
+                            : creator.approvalRate >= 80
+                              ? "blue"
+                              : "amber"
+                        }
+                      >
+                        {creator.approvalRate}%
+                      </Badge>
+                    </td>
+                    <td className="whitespace-nowrap px-5 py-3 text-right text-text-secondary">
+                      {formatNumber(creator.totalViews)}
+                    </td>
+                    <td className="whitespace-nowrap px-5 py-3 text-right text-status-green">
+                      {formatCurrency(creator.totalEarnings)}
+                    </td>
+                    <td className="whitespace-nowrap px-5 py-3 text-right text-text-secondary">
+                      {creator.submissionCount}
+                    </td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
         </div>

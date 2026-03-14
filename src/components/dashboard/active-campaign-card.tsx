@@ -15,11 +15,11 @@ type ActiveCampaignCardProps = {
 };
 
 const gradientPresets = [
-  "from-brand/40 via-status-purple/30 to-transparent",
-  "from-status-green/40 via-brand/30 to-transparent",
-  "from-status-amber/40 via-status-red/20 to-transparent",
-  "from-status-purple/40 via-status-blue/30 to-transparent",
-  "from-status-blue/40 via-status-green/20 to-transparent",
+  "from-brand/20 via-status-blue/15 to-transparent",
+  "from-brand/25 via-status-green/15 to-transparent",
+  "from-status-amber/20 via-brand/10 to-transparent",
+  "from-status-purple/20 via-brand/15 to-transparent",
+  "from-status-blue/20 via-brand/10 to-transparent",
 ];
 
 export function ActiveCampaignCard({
@@ -34,7 +34,7 @@ export function ActiveCampaignCard({
     ) % gradientPresets.length;
 
   return (
-    <Card className="group flex flex-col w-[300px] min-w-[300px] shrink-0 overflow-hidden">
+    <Card className="group flex flex-col w-[300px] min-w-[300px] shrink-0 overflow-hidden transition-all duration-300 hover:border-brand/25 hover:shadow-md hover:scale-[1.02]">
       {/* Thumbnail gradient */}
       <div
         className={`relative h-28 bg-gradient-to-br ${gradientPresets[gradientIndex]} bg-bg-elevated`}
@@ -54,20 +54,24 @@ export function ActiveCampaignCard({
       <div className="flex flex-col gap-3 p-4">
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <p className="text-xs text-text-muted">Your views</p>
-            <p className="text-sm font-semibold text-text-primary">
+            <p className="text-[10px] text-text-muted font-mono uppercase tracking-wider">
+              Your views
+            </p>
+            <p className="text-sm font-semibold text-text-primary tabular-nums">
               {formatNumber(yourViews)}
             </p>
           </div>
           <div>
-            <p className="text-xs text-text-muted">Est. earnings</p>
-            <p className="text-sm font-semibold text-status-green">
+            <p className="text-[10px] text-text-muted font-mono uppercase tracking-wider">
+              Est. earnings
+            </p>
+            <p className="text-sm font-semibold text-status-green tabular-nums">
               {formatCurrency(estEarnings)}
             </p>
           </div>
         </div>
 
-        <p className="text-xs text-text-muted">
+        <p className="text-xs text-text-muted font-mono">
           {submissionCount} submission{submissionCount !== 1 ? "s" : ""}
         </p>
 

@@ -252,7 +252,7 @@ export default function CreateCampaignPage() {
                     }`}
                   >
                     <div className="font-medium">{platform}</div>
-                    <div className="text-xs mt-1 opacity-60">
+                    <div className="text-xs mt-1 text-text-muted">
                       {platform === "TIKTOK" || platform === "INSTAGRAM"
                         ? "Sound detection available"
                         : "View tracking via API"}

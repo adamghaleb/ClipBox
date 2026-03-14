@@ -1,10 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { use, useMemo, useState } from "react";
+import { useDB } from "@/lib/supabase/db";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-
 type TeamMember = {
   id: string;
   name: string;
@@ -21,49 +21,69 @@ type PendingInvite = {
   sentAt: string;
 };
 
-const mockTeamMembers: TeamMember[] = [
-  {
-    id: "tm_1",
-    name: "Sarah Chen",
-    email: "sarah@brand.com",
-    role: "Admin",
-    lastActive: "2 hours ago",
-    approvalsThisWeek: 34,
-    rejectionsThisWeek: 8,
-  },
-  {
-    id: "tm_2",
-    name: "Marcus Rodriguez",
-    email: "marcus@brand.com",
-    role: "Manager",
-    lastActive: "5 hours ago",
-    approvalsThisWeek: 22,
-    rejectionsThisWeek: 5,
-  },
-  {
-    id: "tm_3",
-    name: "Alex Kim",
-    email: "alex@brand.com",
-    role: "Manager",
-    lastActive: "1 day ago",
-    approvalsThisWeek: 15,
-    rejectionsThisWeek: 3,
-  },
-];
+export default function TeamManagementPage({
+  params,
+}: {
+  params: Promise<{ campaignId: string }>;
+}) {
+  const { campaignId } = use(params);
+  const campaigns = useDB((s) => s.campaigns);
+  const currentUser = useDB((s) => s.currentUser);
+  const users = useDB((s) => s.users);
 
-const mockPendingInvites: PendingInvite[] = [
-  {
-    id: "inv_1",
-    email: "jamie@brand.com",
-    sentAt: "2 days ago",
-  },
-];
+  const campaign = campaigns.find((c) => c.id === campaignId);
 
-export default function TeamManagementPage() {
+  // Build initial team: campaign owner as Admin + 2 mock managers
+  const initialTeam = useMemo<TeamMember[]>(() => {
+    const ownerUser =
+      currentUser || users.find((u) => u.role === "campaign_owner");
+    const ownerMember: TeamMember = {
+      id: ownerUser?.id || "owner_1",
+      name: ownerUser?.username || campaign?.ownerName || "Campaign Owner",
+      email: ownerUser?.email || "owner@clipbox.gg",
+      role: "Admin",
+      lastActive: "2 hours ago",
+      approvalsThisWeek: 34,
+      rejectionsThisWeek: 8,
+    };
+
+    const managers: TeamMember[] = [
+      {
+        id: "tm_mgr_1",
+        name: "Marcus Rodriguez",
+        email: "marcus@brand.com",
+        role: "Manager",
+        lastActive: "5 hours ago",
+        approvalsThisWeek: 22,
+        rejectionsThisWeek: 5,
+      },
+      {
+        id: "tm_mgr_2",
+        name: "Alex Kim",
+        email: "alex@brand.com",
+        role: "Manager",
+        lastActive: "1 day ago",
+        approvalsThisWeek: 15,
+        rejectionsThisWeek: 3,
+      },
+    ];
+
+    return [ownerMember, ...managers];
+  }, [currentUser, users, campaign?.ownerName]);
+
   const [showInvite, setShowInvite] = useState(false);
   const [inviteEmail, setInviteEmail] = useState("");
-  const [members, setMembers] = useState(mockTeamMembers);
-  const [pendingInvites, setPendingInvites] = useState(mockPendingInvites);
+  const [members, setMembers] = useState<TeamMember[] | null>(null);
+  const [pendingInvites, setPendingInvites] = useState<PendingInvite[]>([
+    {
+      id: "inv_1",
+      email: "jamie@brand.com",
+      sentAt: "2 days ago",
+    },
+  ]);
+
+  // Use local state if modified, otherwise use initial team from store
+  const displayMembers = members ?? initialTeam;
 
   function handleInvite(e: React.FormEvent) {
     e.preventDefault();
@@ -77,7 +97,13 @@ export default function TeamManagementPage() {
   }
 
   function handleRemove(memberId: string) {
-    setMembers((prev) => prev.filter((m) => m.id !== memberId));
+    setMembers((prev) =>
+      (prev ?? initialTeam).filter((m) => m.id !== memberId),
+    );
+  }
+
+  function handleCancelInvite(inviteId: string) {
+    setPendingInvites((prev) => prev.filter((inv) => inv.id !== inviteId));
   }
 
   function handleResend(inviteId: string) {
@@ -85,6 +111,14 @@ export default function TeamManagementPage() {
       prev.map((inv) =>
         inv.id === inviteId ? { ...inv, sentAt: "Just now" } : inv,
       ),
+    );
+  }
+
+  if (!campaign) {
+    return (
+      <div className="flex h-96 items-center justify-center">
+        <p className="text-text-muted">Campaign not found</p>
+      </div>
     );
   }
 
@@ -97,7 +131,10 @@ export default function TeamManagementPage() {
             Team Management
           </h1>
           <p className="mt-1 text-sm text-text-muted">
-            Manage team members who can review and moderate submissions
+            Manage team members who can review and moderate submissions for{" "}
+            <span className="text-text-secondary font-medium">
+              {campaign.name}
+            </span>
           </p>
         </div>
         <Button onClick={() => setShowInvite(!showInvite)}>
@@ -147,31 +184,31 @@ export default function TeamManagementPage() {
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-border text-left">
-                <th className="whitespace-nowrap px-5 py-3 font-medium text-text-muted">
+                <th className="whitespace-nowrap px-5 py-3 font-medium text-text-secondary">
                   Member
                 </th>
-                <th className="whitespace-nowrap px-5 py-3 font-medium text-text-muted">
+                <th className="whitespace-nowrap px-5 py-3 font-medium text-text-secondary">
                   Role
                 </th>
-                <th className="whitespace-nowrap px-5 py-3 font-medium text-text-muted">
+                <th className="whitespace-nowrap px-5 py-3 font-medium text-text-secondary">
                   Last Active
                 </th>
-                <th className="whitespace-nowrap px-5 py-3 font-medium text-text-muted text-right">
+                <th className="whitespace-nowrap px-5 py-3 font-medium text-text-secondary text-right">
                   Approvals
                 </th>
-                <th className="whitespace-nowrap px-5 py-3 font-medium text-text-muted text-right">
+                <th className="whitespace-nowrap px-5 py-3 font-medium text-text-secondary text-right">
                   Rejections
                 </th>
-                <th className="whitespace-nowrap px-5 py-3 font-medium text-text-muted text-right">
+                <th className="whitespace-nowrap px-5 py-3 font-medium text-text-secondary text-right">
                   Actions
                 </th>
               </tr>
             </thead>
             <tbody>
-              {members.map((member) => (
+              {displayMembers.map((member) => (
                 <tr
                   key={member.id}
-                  className="border-b border-border last:border-0 transition-colors hover:bg-bg-elevated/50"
+                  className="border-b border-border last:border-0 transition-colors hover:bg-brand/[0.03]"
                 >
                   <td className="whitespace-nowrap px-5 py-4">
                     <div className="flex items-center gap-3">
@@ -179,7 +216,9 @@ export default function TeamManagementPage() {
                         {member.name
                           .split(" ")
                           .map((n) => n[0])
-                          .join("")}
+                          .join("")
+                          .toUpperCase()
+                          .slice(0, 2)}
                       </div>
                       <div>
                         <div className="font-medium text-text-primary">
@@ -208,14 +247,18 @@ export default function TeamManagementPage() {
                     {member.rejectionsThisWeek}
                   </td>
                   <td className="whitespace-nowrap px-5 py-4 text-right">
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => handleRemove(member.id)}
-                      className="text-status-red hover:text-status-red hover:bg-status-red-bg"
-                    >
-                      Remove
-                    </Button>
+                    {member.role !== "Admin" ? (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => handleRemove(member.id)}
+                        className="text-status-red hover:text-status-red hover:bg-status-red-bg"
+                      >
+                        Remove
+                      </Button>
+                    ) : (
+                      <span className="text-xs text-text-muted">Owner</span>
+                    )}
                   </td>
                 </tr>
               ))}
@@ -246,13 +289,23 @@ export default function TeamManagementPage() {
                     Sent {invite.sentAt}
                   </div>
                 </div>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => handleResend(invite.id)}
-                >
-                  Resend
-                </Button>
+                <div className="flex items-center gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => handleResend(invite.id)}
+                  >
+                    Resend
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => handleCancelInvite(invite.id)}
+                    className="text-status-red hover:text-status-red hover:bg-status-red-bg"
+                  >
+                    Cancel
+                  </Button>
+                </div>
               </div>
             ))}
           </div>

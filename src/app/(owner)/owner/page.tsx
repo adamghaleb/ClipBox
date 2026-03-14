@@ -5,7 +5,8 @@ import { mockCampaigns } from "@/lib/mock-data";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { formatCurrency, formatNumber, getStatusBadge } from "@/lib/utils";
+import { formatCurrency, formatNumber } from "@/lib/utils";
+import { getStatusBadge } from "@/lib/status-config";
 import type { Campaign } from "@/types";
 
 function getApprovalRateForCampaign(_campaign: Campaign): number {

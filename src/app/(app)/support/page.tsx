@@ -1,100 +1,76 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import type { SupportCategory } from "@/types";
+import { useProtectedRoute } from "@/hooks/use-protected-route";
+import { useDB } from "@/lib/supabase/db";
+import type { TicketStatus } from "@/lib/supabase/db";
 
-const supportCategories: { value: SupportCategory; label: string }[] = [
-  { value: "submission_rejected", label: "Submission Rejected" },
-  { value: "views_not_updating", label: "Views Not Updating" },
-  { value: "payout_issue", label: "Payout Issue" },
-  { value: "account_verification", label: "Account Verification" },
-  { value: "viewbot_flag", label: "Viewbot Flag Dispute" },
-  { value: "campaign_question", label: "Campaign Question" },
-  { value: "technical_bug", label: "Technical Bug" },
-  { value: "feature_request", label: "Feature Request" },
-  { value: "other", label: "Other" },
-];
-
-type TicketStatus = "open" | "in_progress" | "resolved" | "closed";
-
-type SupportTicket = {
-  id: string;
-  category: string;
-  subject: string;
-  message: string;
-  status: TicketStatus;
-  createdAt: string;
-  lastUpdate: string;
-};
-
-const mockTickets: SupportTicket[] = [
-  {
-    id: "ticket_1",
-    category: "Submission Rejected",
-    subject: "My HypeLands clip was rejected incorrectly",
-    message:
-      "I included all the required hashtags and the server IP in my caption. The video is 45 seconds and shows actual HypeLands gameplay. I think it was rejected in error.",
-    status: "in_progress",
-    createdAt: "2026-03-06T10:00:00Z",
-    lastUpdate: "2026-03-07T14:30:00Z",
-  },
-  {
-    id: "ticket_2",
-    category: "Views Not Updating",
-    subject: "TikTok views stuck at 12K for 3 days",
-    message:
-      "My Beast Games clip has been at 12,400 views in the dashboard for 3 days but TikTok shows 89K. Can you update the view count?",
-    status: "open",
-    createdAt: "2026-03-07T16:00:00Z",
-    lastUpdate: "2026-03-07T16:00:00Z",
-  },
+const supportCategories = [
+  { value: "Submission rejected", label: "Submission Rejected" },
+  { value: "Views aren't updating", label: "Views Aren't Updating" },
+  { value: "Payout issue", label: "Payout Issue" },
+  { value: "Account verification", label: "Account Verification" },
+  { value: "Viewbot flag", label: "Viewbot Flag Dispute" },
+  { value: "Campaign question", label: "Campaign Question" },
+  { value: "Technical bug", label: "Technical Bug" },
+  { value: "Feature request", label: "Feature Request" },
+  { value: "Other", label: "Other" },
 ];
 
 const statusBadgeMap: Record<
   TicketStatus,
   { label: string; variant: "green" | "amber" | "blue" | "gray" }
 > = {
-  open: { label: "Open", variant: "blue" },
-  in_progress: { label: "In Progress", variant: "amber" },
-  resolved: { label: "Resolved", variant: "green" },
-  closed: { label: "Closed", variant: "gray" },
+  OPEN: { label: "Open", variant: "blue" },
+  IN_PROGRESS: { label: "In Progress", variant: "amber" },
+  RESOLVED: { label: "Resolved", variant: "green" },
+  CLOSED: { label: "Closed", variant: "gray" },
 };
 
 export default function SupportPage() {
-  const [category, setCategory] = useState<SupportCategory | "">("");
+  const { currentUser, ready } = useProtectedRoute();
+  const { createTicket, getUserTickets, replyToTicket } = useDB();
+
+  const [category, setCategory] = useState("");
   const [subject, setSubject] = useState("");
   const [message, setMessage] = useState("");
   const [fileName, setFileName] = useState("");
-  const [tickets, setTickets] = useState(mockTickets);
   const [submitted, setSubmitted] = useState(false);
+  const [expandedTicket, setExpandedTicket] = useState<string | null>(null);
+  const [replyText, setReplyText] = useState("");
+
+  // Auto-dismiss success message
+  useEffect(() => {
+    if (!submitted) return;
+    const timer = setTimeout(() => setSubmitted(false), 4000);
+    return () => clearTimeout(timer);
+  }, [submitted]);
+
+  if (!ready || !currentUser) {
+    return null;
+  }
+
+  const tickets = getUserTickets();
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!category || !subject || !message) return;
 
-    const newTicket: SupportTicket = {
-      id: `ticket_${Date.now()}`,
-      category:
-        supportCategories.find((c) => c.value === category)?.label ?? category,
-      subject,
-      message,
-      status: "open",
-      createdAt: new Date().toISOString(),
-      lastUpdate: new Date().toISOString(),
-    };
-
-    setTickets((prev) => [newTicket, ...prev]);
+    createTicket({ category, subject, message });
     setCategory("");
     setSubject("");
     setMessage("");
     setFileName("");
     setSubmitted(true);
+  }
 
-    // Reset success message after a few seconds
-    setTimeout(() => setSubmitted(false), 4000);
+  function handleReply(ticketId: string) {
+    if (!replyText.trim()) return;
+    replyToTicket(ticketId, replyText.trim());
+    setReplyText("");
   }
 
   function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
@@ -141,9 +117,7 @@ export default function SupportPage() {
               id="category"
               required
               value={category}
-              onChange={(e) =>
-                setCategory(e.target.value as SupportCategory | "")
-              }
+              onChange={(e) => setCategory(e.target.value)}
               className="w-full bg-bg-elevated border border-border rounded-xl px-4 py-2.5 text-text-primary focus:border-brand focus:outline-none transition-colors appearance-none"
             >
               <option value="" disabled>
@@ -259,47 +233,136 @@ export default function SupportPage() {
           <div className="divide-y divide-border">
             {tickets.map((ticket) => {
               const badge = statusBadgeMap[ticket.status];
+              const isExpanded = expandedTicket === ticket.id;
               return (
-                <div
-                  key={ticket.id}
-                  className="px-5 py-4 transition-colors hover:bg-bg-elevated/50"
-                >
-                  <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
-                    <div className="space-y-1 flex-1">
-                      <div className="flex items-center gap-2">
-                        <h3 className="text-sm font-medium text-text-primary">
-                          {ticket.subject}
-                        </h3>
-                        <Badge variant={badge.variant}>{badge.label}</Badge>
+                <div key={ticket.id}>
+                  <div
+                    className="px-5 py-4 transition-colors hover:bg-brand/[0.03] cursor-pointer"
+                    onClick={() =>
+                      setExpandedTicket(isExpanded ? null : ticket.id)
+                    }
+                    role="button"
+                    tabIndex={0}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        setExpandedTicket(isExpanded ? null : ticket.id);
+                      }
+                    }}
+                  >
+                    <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+                      <div className="space-y-1 flex-1">
+                        <div className="flex items-center gap-2">
+                          <h3 className="text-sm font-medium text-text-primary">
+                            {ticket.subject}
+                          </h3>
+                          <Badge variant={badge.variant}>{badge.label}</Badge>
+                          <svg
+                            width="12"
+                            height="12"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="2"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            className={`text-text-muted transition-transform duration-200 ${
+                              isExpanded ? "rotate-180" : ""
+                            }`}
+                          >
+                            <polyline points="6 9 12 15 18 9" />
+                          </svg>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-text-muted">
+                          <span>{ticket.category}</span>
+                          <span>
+                            Submitted{" "}
+                            {new Date(ticket.createdAt).toLocaleDateString(
+                              "en-US",
+                              {
+                                month: "short",
+                                day: "numeric",
+                              },
+                            )}
+                          </span>
+                          <span>
+                            {ticket.messages.length} message
+                            {ticket.messages.length !== 1 ? "s" : ""}
+                          </span>
+                        </div>
+                        {!isExpanded && (
+                          <p className="text-sm text-text-secondary line-clamp-2">
+                            {ticket.message}
+                          </p>
+                        )}
                       </div>
-                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-text-muted">
-                        <span>{ticket.category}</span>
-                        <span>
-                          Submitted{" "}
-                          {new Date(ticket.createdAt).toLocaleDateString(
-                            "en-US",
-                            {
-                              month: "short",
-                              day: "numeric",
-                            },
-                          )}
-                        </span>
-                        <span>
-                          Updated{" "}
-                          {new Date(ticket.lastUpdate).toLocaleDateString(
-                            "en-US",
-                            {
-                              month: "short",
-                              day: "numeric",
-                            },
-                          )}
-                        </span>
-                      </div>
-                      <p className="text-sm text-text-secondary line-clamp-2">
-                        {ticket.message}
-                      </p>
                     </div>
                   </div>
+
+                  {/* Expanded: Message Thread + Reply */}
+                  {isExpanded && (
+                    <div className="px-5 pb-5 space-y-3">
+                      {/* Message thread */}
+                      <div className="space-y-3 max-h-80 overflow-y-auto">
+                        {ticket.messages.map((msg, idx) => (
+                          <div
+                            key={idx}
+                            className={`rounded-xl px-4 py-3 text-sm ${
+                              msg.sender === "user"
+                                ? "bg-bg-elevated border border-border ml-8"
+                                : "bg-brand/10 border border-brand/20 mr-8"
+                            }`}
+                          >
+                            <div className="flex items-center justify-between mb-1">
+                              <span className="text-xs font-medium text-text-muted">
+                                {msg.sender === "user" ? "You" : "Support"}
+                              </span>
+                              <span className="text-xs text-text-muted">
+                                {new Date(msg.timestamp).toLocaleDateString(
+                                  "en-US",
+                                  {
+                                    month: "short",
+                                    day: "numeric",
+                                    hour: "numeric",
+                                    minute: "2-digit",
+                                  },
+                                )}
+                              </span>
+                            </div>
+                            <p className="text-text-secondary">{msg.text}</p>
+                          </div>
+                        ))}
+                      </div>
+
+                      {/* Reply form */}
+                      {ticket.status !== "CLOSED" && (
+                        <div className="flex gap-3 pt-2">
+                          <input
+                            type="text"
+                            value={
+                              expandedTicket === ticket.id ? replyText : ""
+                            }
+                            onChange={(e) => setReplyText(e.target.value)}
+                            placeholder="Type your reply..."
+                            className="flex-1 bg-bg-elevated border border-border rounded-xl px-4 py-2.5 text-sm text-text-primary placeholder:text-text-muted focus:border-brand focus:outline-none transition-colors"
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter" && !e.shiftKey) {
+                                e.preventDefault();
+                                handleReply(ticket.id);
+                              }
+                            }}
+                          />
+                          <Button
+                            variant="primary"
+                            size="sm"
+                            onClick={() => handleReply(ticket.id)}
+                          >
+                            Reply
+                          </Button>
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
               );
             })}

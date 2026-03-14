@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ClipBoxLogo } from "@/components/ui/clipbox-logo";
 
 export default function Footer() {
   return (
@@ -8,53 +9,32 @@ export default function Footer() {
         <div className="flex flex-col gap-8 sm:flex-row sm:items-center sm:justify-between">
           {/* Logo */}
           <Link href="/" className="flex items-center gap-2">
-            <svg
-              width="20"
-              height="20"
-              viewBox="0 0 24 24"
-              fill="none"
-              className="text-brand"
-            >
-              <path
-                d="M21 16V8a2 2 0 00-1-1.73l-7-4a2 2 0 00-2 0l-7 4A2 2 0 003 8v8a2 2 0 001 1.73l7 4a2 2 0 002 0l7-4A2 2 0 0021 16z"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-              <path
-                d="M3.27 6.96L12 12.01l8.73-5.05M12 22.08V12"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
+            <ClipBoxLogo size={20} />
             <span className="font-bold text-text-primary">ClipBox</span>
           </Link>
 
           {/* Nav Links */}
           <nav className="flex flex-wrap items-center gap-6 text-sm text-text-secondary">
             <Link
-              href="#"
+              href="/campaigns"
               className="transition-colors hover:text-text-primary"
             >
               Browse Campaigns
             </Link>
             <Link
-              href="#"
+              href="/for-brands"
               className="transition-colors hover:text-text-primary"
             >
               For Brands
             </Link>
             <Link
-              href="#"
+              href="/faq"
               className="transition-colors hover:text-text-primary"
             >
               FAQ
             </Link>
             <Link
-              href="#"
+              href="/blog"
               className="transition-colors hover:text-text-primary"
             >
               Blog
@@ -63,7 +43,7 @@ export default function Footer() {
         </div>
 
         {/* Divider */}
-        <div className="my-8 h-px bg-border" />
+        <div className="my-8 section-line" />
 
         {/* Bottom Row: Legal + Socials */}
         <div className="flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between">
@@ -71,25 +51,25 @@ export default function Footer() {
           <div className="flex flex-wrap items-center gap-4 text-xs text-text-muted">
             <span>&copy; {new Date().getFullYear()} ClipBox</span>
             <Link
-              href="#"
+              href="/terms"
               className="transition-colors hover:text-text-secondary"
             >
               Terms
             </Link>
             <Link
-              href="#"
+              href="/privacy"
               className="transition-colors hover:text-text-secondary"
             >
               Privacy
             </Link>
             <Link
-              href="#"
+              href="/ftc"
               className="transition-colors hover:text-text-secondary"
             >
               FTC Disclosure
             </Link>
             <Link
-              href="#"
+              href="/contact"
               className="transition-colors hover:text-text-secondary"
             >
               Support
@@ -100,7 +80,7 @@ export default function Footer() {
           <div className="flex items-center gap-4">
             {/* Discord */}
             <Link
-              href="#"
+              href="/discord"
               className="text-text-muted transition-colors hover:text-text-secondary"
               aria-label="Discord"
             >
@@ -110,7 +90,9 @@ export default function Footer() {
             </Link>
             {/* Twitter / X */}
             <Link
-              href="#"
+              href="https://x.com"
+              target="_blank"
+              rel="noopener noreferrer"
               className="text-text-muted transition-colors hover:text-text-secondary"
               aria-label="Twitter"
             >
@@ -120,7 +102,9 @@ export default function Footer() {
             </Link>
             {/* TikTok */}
             <Link
-              href="#"
+              href="https://tiktok.com"
+              target="_blank"
+              rel="noopener noreferrer"
               className="text-text-muted transition-colors hover:text-text-secondary"
               aria-label="TikTok"
             >

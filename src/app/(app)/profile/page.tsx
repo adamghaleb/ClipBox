@@ -3,10 +3,12 @@
 import { useState } from "react";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { PlatformIcon } from "@/components/ui/platform-icon";
-import { formatCurrency, formatNumber, getApprovalLabel } from "@/lib/utils";
-import type { CreatorProfile, TopClip, SocialPlatform } from "@/types";
+import type { CreatorProfile } from "@/types";
+import { ProfileSettingsForm } from "@/components/profile/profile-settings-form";
+import { ConnectedPlatforms } from "@/components/profile/connected-platforms";
+import { CampaignHistoryTable } from "@/components/profile/campaign-history-table";
+import { NotificationToggles } from "@/components/profile/notification-toggles";
+import { ClipCard } from "@/components/profile/clip-card";
 
 // Mock profile data
 const mockProfile: CreatorProfile = {
@@ -122,15 +124,9 @@ const mockCampaignHistory = [
 export default function ProfilePage() {
   const [profile, setProfile] = useState(mockProfile);
   const [isEditing, setIsEditing] = useState(false);
-  const [editBio, setEditBio] = useState(profile.bio ?? "");
 
-  const approval = getApprovalLabel(
-    profile.approvalRate,
-    profile.totalSubmissions,
-  );
-
-  function handleSaveProfile() {
-    setProfile((prev) => ({ ...prev, bio: editBio }));
+  function handleSaveBio(bio: string) {
+    setProfile((prev) => ({ ...prev, bio }));
     setIsEditing(false);
   }
 
@@ -141,92 +137,19 @@ export default function ProfilePage() {
   return (
     <div className="p-6 lg:p-8 space-y-8">
       {/* Profile Header */}
-      <Card className="p-6">
-        <div className="flex flex-col gap-6 sm:flex-row sm:items-start">
-          {/* Avatar */}
-          <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-2xl bg-brand/10 text-3xl font-bold text-brand">
-            {profile.username.charAt(0).toUpperCase()}
-          </div>
-
-          <div className="flex-1 space-y-3">
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <h1 className="text-2xl font-bold text-text-primary">
-                  {profile.username}
-                </h1>
-                <p className="text-sm text-text-muted">
-                  Member since{" "}
-                  {new Date(profile.memberSince).toLocaleDateString("en-US", {
-                    month: "long",
-                    year: "numeric",
-                  })}
-                </p>
-              </div>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setIsEditing(!isEditing)}
-              >
-                {isEditing ? "Cancel" : "Edit Profile"}
-              </Button>
-            </div>
-
-            {/* Approval Rate */}
-            <div className="flex items-center gap-3">
-              <span className="text-3xl font-bold text-status-green">
-                {profile.approvalRate}%
-              </span>
-              <div>
-                <Badge
-                  variant={
-                    approval.color as "green" | "blue" | "amber" | "gray"
-                  }
-                >
-                  {approval.label}
-                </Badge>
-                <p className="mt-0.5 text-xs text-text-muted">
-                  {profile.approvedSubmissions} / {profile.totalSubmissions}{" "}
-                  approved
-                </p>
-              </div>
-            </div>
-
-            {/* Bio */}
-            {isEditing ? (
-              <div className="space-y-2">
-                <textarea
-                  value={editBio}
-                  onChange={(e) => setEditBio(e.target.value)}
-                  rows={3}
-                  className="w-full bg-bg-elevated border border-border rounded-xl px-4 py-2.5 text-text-primary placeholder:text-text-muted focus:border-brand focus:outline-none transition-colors resize-none"
-                  placeholder="Tell people about yourself..."
-                />
-                <Button size="sm" onClick={handleSaveProfile}>
-                  Save
-                </Button>
-              </div>
-            ) : (
-              <p className="text-sm text-text-secondary">{profile.bio}</p>
-            )}
-
-            {/* Lifetime stats */}
-            <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
-              <div>
-                <span className="text-text-muted">Lifetime Earnings: </span>
-                <span className="font-semibold text-status-green">
-                  {formatCurrency(profile.lifetimeEarnings)}
-                </span>
-              </div>
-              <div>
-                <span className="text-text-muted">Lifetime Views: </span>
-                <span className="font-semibold text-text-primary">
-                  {formatNumber(profile.lifetimeViews)}
-                </span>
-              </div>
-            </div>
-          </div>
-        </div>
-      </Card>
+      <ProfileSettingsForm
+        username={profile.username}
+        bio={profile.bio}
+        memberSince={profile.memberSince}
+        approvalRate={profile.approvalRate}
+        totalSubmissions={profile.totalSubmissions}
+        approvedSubmissions={profile.approvedSubmissions}
+        lifetimeEarnings={profile.lifetimeEarnings}
+        lifetimeViews={profile.lifetimeViews}
+        isEditing={isEditing}
+        onToggleEdit={() => setIsEditing(!isEditing)}
+        onSaveBio={handleSaveBio}
+      />
 
       {/* Content Types & Game Niches */}
       <div className="grid gap-6 sm:grid-cols-2">
@@ -258,22 +181,7 @@ export default function ProfilePage() {
       </div>
 
       {/* Verified Platforms */}
-      <Card className="p-5">
-        <h2 className="mb-3 text-sm font-medium uppercase tracking-wider text-text-muted">
-          Verified Platforms
-        </h2>
-        <div className="flex items-center gap-4">
-          {profile.verifiedPlatforms.map((platform) => (
-            <div
-              key={platform}
-              className="flex items-center gap-2 rounded-xl border border-border bg-bg-elevated px-4 py-2.5"
-            >
-              <PlatformIcon platform={platform} showLabel />
-              <Badge variant="green">Verified</Badge>
-            </div>
-          ))}
-        </div>
-      </Card>
+      <ConnectedPlatforms verifiedPlatforms={profile.verifiedPlatforms} />
 
       {/* Top Clips */}
       <div>
@@ -288,165 +196,14 @@ export default function ProfilePage() {
       </div>
 
       {/* Campaign History */}
-      <Card>
-        <div className="px-5 pt-5 pb-3">
-          <h2 className="text-lg font-semibold text-text-primary">
-            Campaign History
-          </h2>
-        </div>
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-border text-left">
-                <th className="whitespace-nowrap px-5 py-3 font-medium text-text-muted">
-                  Campaign
-                </th>
-                <th className="whitespace-nowrap px-5 py-3 font-medium text-text-muted">
-                  Status
-                </th>
-                <th className="whitespace-nowrap px-5 py-3 font-medium text-text-muted text-right">
-                  Submissions
-                </th>
-                <th className="whitespace-nowrap px-5 py-3 font-medium text-text-muted text-right">
-                  Approved
-                </th>
-                <th className="whitespace-nowrap px-5 py-3 font-medium text-text-muted text-right">
-                  Earned
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {mockCampaignHistory.map((ch) => (
-                <tr
-                  key={ch.id}
-                  className="border-b border-border last:border-0 transition-colors hover:bg-bg-elevated/50"
-                >
-                  <td className="px-5 py-3 font-medium text-text-primary">
-                    {ch.name}
-                  </td>
-                  <td className="whitespace-nowrap px-5 py-3">
-                    <Badge
-                      variant={
-                        ch.status === "Active"
-                          ? "green"
-                          : ch.status === "Ending Soon"
-                            ? "amber"
-                            : "gray"
-                      }
-                    >
-                      {ch.status}
-                    </Badge>
-                  </td>
-                  <td className="whitespace-nowrap px-5 py-3 text-right text-text-secondary">
-                    {ch.submissions}
-                  </td>
-                  <td className="whitespace-nowrap px-5 py-3 text-right text-status-green">
-                    {ch.approved}
-                  </td>
-                  <td className="whitespace-nowrap px-5 py-3 text-right text-status-green">
-                    {formatCurrency(ch.totalEarned)}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </Card>
+      <CampaignHistoryTable history={mockCampaignHistory} />
 
       {/* Privacy Toggles */}
-      <Card className="p-5">
-        <h2 className="mb-4 text-lg font-semibold text-text-primary">
-          Privacy Settings
-        </h2>
-        <div className="space-y-4">
-          <ToggleRow
-            label="Profile Visibility"
-            description="Allow other creators to see your profile"
-            enabled={profile.profilePublic}
-            onToggle={() => togglePrivacy("profilePublic")}
-          />
-          <ToggleRow
-            label="Earnings Visibility"
-            description="Show your earnings on your public profile"
-            enabled={profile.showEarnings}
-            onToggle={() => togglePrivacy("showEarnings")}
-          />
-        </div>
-      </Card>
-    </div>
-  );
-}
-
-function ClipCard({ clip }: { clip: TopClip }) {
-  return (
-    <Card hover className="overflow-hidden">
-      {/* Thumbnail placeholder */}
-      <div className="relative h-40 w-full bg-gradient-to-br from-brand/20 to-status-purple/10">
-        <div className="absolute bottom-3 left-3">
-          <PlatformIcon platform={clip.platform} />
-        </div>
-        <div className="absolute bottom-3 right-3">
-          <Badge variant="gray">{formatNumber(clip.viewCount)} views</Badge>
-        </div>
-      </div>
-      <div className="p-4">
-        <div className="flex items-center justify-between">
-          <span className="text-sm font-semibold text-status-green">
-            {formatCurrency(clip.estimatedEarnings)}
-          </span>
-          <a
-            href={clip.videoUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-xs font-medium text-brand hover:text-brand-light transition-colors"
-          >
-            Watch
-          </a>
-        </div>
-        <p className="mt-1 text-xs text-text-muted">
-          {new Date(clip.postedAt).toLocaleDateString("en-US", {
-            month: "short",
-            day: "numeric",
-            year: "numeric",
-          })}
-        </p>
-      </div>
-    </Card>
-  );
-}
-
-function ToggleRow({
-  label,
-  description,
-  enabled,
-  onToggle,
-}: {
-  label: string;
-  description: string;
-  enabled: boolean;
-  onToggle: () => void;
-}) {
-  return (
-    <div className="flex items-center justify-between gap-4">
-      <div>
-        <div className="text-sm font-medium text-text-primary">{label}</div>
-        <div className="text-xs text-text-muted">{description}</div>
-      </div>
-      <button
-        type="button"
-        role="switch"
-        aria-checked={enabled}
-        onClick={onToggle}
-        className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors duration-200 ${
-          enabled ? "bg-brand" : "bg-bg-elevated border border-border-strong"
-        }`}
-      >
-        <span
-          className={`inline-block h-4 w-4 rounded-full bg-white shadow-sm transition-transform duration-200 ${
-            enabled ? "translate-x-6" : "translate-x-1"
-          }`}
-        />
-      </button>
+      <NotificationToggles
+        profilePublic={profile.profilePublic}
+        showEarnings={profile.showEarnings}
+        onToggle={togglePrivacy}
+      />
     </div>
   );
 }

@@ -24,7 +24,7 @@ export function SelectableOption({
       className={cn(
         "group relative flex items-center gap-3 rounded-xl border px-4 py-3.5 text-left transition-all duration-200 cursor-pointer w-full",
         selected
-          ? "border-brand bg-brand/10 shadow-[0_0_0_1px_rgba(26,86,255,0.3)]"
+          ? "border-brand bg-brand/10 ring-1 ring-brand/30"
           : "border-border hover:border-border-strong hover:bg-bg-elevated",
       )}
     >

@@ -1,20 +1,24 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
-
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
-});
-
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
-});
+import { ThemeScript } from "@/components/ui/theme-script";
+import { DBProvider } from "@/components/providers/db-provider";
+import { ToastContainer } from "@/components/ui/toast-container";
 
 export const metadata: Metadata = {
   title: "ClipBox — Get Paid to Clip",
-  description: "Performance-based creator marketing platform for gaming.",
+  description:
+    "Performance-based creator marketing platform for gaming. Browse campaigns, create clips, earn money.",
+  openGraph: {
+    title: "ClipBox — Get Paid to Clip",
+    description: "Performance-based creator marketing platform for gaming.",
+    siteName: "ClipBox",
+    type: "website",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "ClipBox — Get Paid to Clip",
+    description: "Performance-based creator marketing platform for gaming.",
+  },
 };
 
 export default function RootLayout({
@@ -23,11 +27,23 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en">
-      <body
-        className={`${geistSans.variable} ${geistMono.variable} antialiased`}
-      >
-        {children}
+    <html lang="en" className="light" suppressHydrationWarning>
+      <head>
+        <link
+          href="https://api.fontshare.com/v2/css?f[]=clash-display@200,300,400,500,600,700&display=swap"
+          rel="stylesheet"
+        />
+        <link
+          href="https://api.fontshare.com/v2/css?f[]=satoshi@300,400,500,700,900&display=swap"
+          rel="stylesheet"
+        />
+        <ThemeScript />
+      </head>
+      <body className="antialiased">
+        <DBProvider>
+          {children}
+          <ToastContainer />
+        </DBProvider>
       </body>
     </html>
   );

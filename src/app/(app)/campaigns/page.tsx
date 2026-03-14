@@ -1,12 +1,12 @@
 "use client";
 
 import { useState, useMemo } from "react";
-import { mockCampaigns } from "@/lib/mock-data";
-import { mockTopClips } from "@/lib/mock-data";
+import { useDB } from "@/lib/supabase/db";
 import { cn } from "@/lib/utils";
 import { CampaignCard } from "@/components/campaigns/campaign-card";
 import { CampaignDetailDrawer } from "@/components/campaigns/campaign-detail-drawer";
-import type { Campaign, SocialPlatform } from "@/types";
+import type { Campaign, SocialPlatform } from "@/lib/supabase/db";
+import type { Campaign as CampaignView } from "@/types";
 import { Search, SlidersHorizontal, ChevronDown } from "lucide-react";
 
 // ─── Filter Pill ───────────────────────────────────────────────────────────────
@@ -133,6 +133,9 @@ const GAME_CATEGORIES = [
 // ─── Page Component ────────────────────────────────────────────────────────────
 
 export default function CampaignsPage() {
+  // Store data
+  const campaigns = useDB((s) => s.campaigns);
+
   // Filter state
   const [search, setSearch] = useState("");
   const [selectedPlatforms, setSelectedPlatforms] = useState<SocialPlatform[]>(
@@ -176,12 +179,12 @@ export default function CampaignsPage() {
 
   // Filtered + sorted campaigns
   const filteredCampaigns = useMemo(() => {
-    let campaigns = [...mockCampaigns];
+    let result = [...campaigns];
 
     // Search filter
     if (search.trim()) {
       const q = search.toLowerCase();
-      campaigns = campaigns.filter(
+      result = result.filter(
         (c) =>
           c.name.toLowerCase().includes(q) ||
           c.ownerName.toLowerCase().includes(q),
@@ -190,52 +193,53 @@ export default function CampaignsPage() {
 
     // Platform filter
     if (selectedPlatforms.length > 0) {
-      campaigns = campaigns.filter((c) =>
+      result = result.filter((c) =>
         selectedPlatforms.some((p) => c.platforms.includes(p)),
       );
     }
 
     // Type filter
     if (selectedTypes.length > 0) {
-      campaigns = campaigns.filter((c) => selectedTypes.includes(c.type));
+      result = result.filter((c) => selectedTypes.includes(c.type));
     }
 
     // Category filter
     if (selectedCategories.length > 0) {
-      campaigns = campaigns.filter((c) =>
-        c.gameCategories.some((cat) => selectedCategories.includes(cat)),
+      result = result.filter((c) =>
+        c.gameCategory.some((cat) => selectedCategories.includes(cat)),
       );
     }
 
     // Status filter
     if (selectedStatuses.length > 0) {
-      campaigns = campaigns.filter((c) => selectedStatuses.includes(c.status));
+      result = result.filter((c) => selectedStatuses.includes(c.status));
     }
 
     // Sort
     switch (sortBy) {
       case "newest":
-        campaigns.sort(
+        result.sort(
           (a, b) =>
             new Date(b.startDate).getTime() - new Date(a.startDate).getTime(),
         );
         break;
       case "cpm_high":
-        campaigns.sort((a, b) => b.cpmRate - a.cpmRate);
+        result.sort((a, b) => b.cpmRate - a.cpmRate);
         break;
       case "cpm_low":
-        campaigns.sort((a, b) => a.cpmRate - b.cpmRate);
+        result.sort((a, b) => a.cpmRate - b.cpmRate);
         break;
       case "views":
-        campaigns.sort((a, b) => b.totalViews - a.totalViews);
+        result.sort((a, b) => b.totalViews - a.totalViews);
         break;
       case "creators":
-        campaigns.sort((a, b) => b.totalCreators - a.totalCreators);
+        result.sort((a, b) => b.totalCreators - a.totalCreators);
         break;
     }
 
-    return campaigns;
+    return result;
   }, [
+    campaigns,
     search,
     selectedPlatforms,
     selectedTypes,
@@ -378,7 +382,7 @@ export default function CampaignsPage() {
             {filteredCampaigns.map((campaign) => (
               <CampaignCard
                 key={campaign.id}
-                campaign={campaign}
+                campaign={campaign as unknown as CampaignView}
                 onClick={() => openDrawer(campaign)}
               />
             ))}
@@ -408,8 +412,8 @@ export default function CampaignsPage() {
 
       {/* Campaign Detail Drawer */}
       <CampaignDetailDrawer
-        campaign={selectedCampaign}
-        topClips={mockTopClips}
+        campaign={selectedCampaign as unknown as CampaignView | null}
+        topClips={[]}
         open={drawerOpen}
         onClose={() => setDrawerOpen(false)}
       />

@@ -1,0 +1,42 @@
+"use client";
+
+import { create } from "zustand";
+
+export type ToastType = "success" | "error" | "warning" | "info";
+
+type Toast = {
+  id: string;
+  type: ToastType;
+  message: string;
+};
+
+type ToastStore = {
+  toasts: Toast[];
+  addToast: (type: ToastType, message: string) => void;
+  removeToast: (id: string) => void;
+};
+
+export const useToastStore = create<ToastStore>((set) => ({
+  toasts: [],
+  addToast: (type, message) => {
+    const id = `toast_${Date.now()}_${Math.random().toString(36).slice(2)}`;
+    set((s) => ({ toasts: [...s.toasts, { id, type, message }].slice(-5) }));
+    setTimeout(() => {
+      set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) }));
+    }, 4000);
+  },
+  removeToast: (id) => {
+    set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) }));
+  },
+}));
+
+export function useToast() {
+  const addToast = useToastStore((s) => s.addToast);
+
+  return {
+    success: (message: string) => addToast("success", message),
+    error: (message: string) => addToast("error", message),
+    warning: (message: string) => addToast("warning", message),
+    info: (message: string) => addToast("info", message),
+  };
+}

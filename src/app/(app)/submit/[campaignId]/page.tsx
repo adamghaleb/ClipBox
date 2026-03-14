@@ -18,7 +18,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { PlatformIcon } from "@/components/ui/platform-icon";
-import { cn, getCampaignTypeBadge, formatCurrency } from "@/lib/utils";
+import { cn, formatCurrency } from "@/lib/utils";
+import { getCampaignTypeBadge } from "@/lib/status-config";
 import { mockCampaigns } from "@/lib/mock-data";
 import type { Campaign, SocialPlatform } from "@/types";
 

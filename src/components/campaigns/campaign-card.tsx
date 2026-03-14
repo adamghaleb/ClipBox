@@ -1,16 +1,18 @@
 "use client";
 
 import type { Campaign } from "@/types";
-import { cn } from "@/lib/utils";
 import {
+  cn,
   formatCurrency,
   formatNumber,
   formatTimeAgo,
   formatCountdown,
+} from "@/lib/utils";
+import {
   getCampaignTypeBadge,
   getCampaignGoalLabel,
   getStatusBadge,
-} from "@/lib/utils";
+} from "@/lib/status-config";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";

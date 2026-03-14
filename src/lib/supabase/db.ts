@@ -1,0 +1,1456 @@
+/**
+ * ClipBox — Supabase-backed Zustand store
+ * Drop-in replacement for the mock-db store. Same API shape,
+ * real Supabase persistence underneath.
+ */
+import { create } from "zustand";
+import { createClient } from "./client";
+import { withSupabaseRetry } from "@/lib/retry";
+import { useToastStore } from "@/hooks/use-toast";
+
+// Helper to show toasts from outside React components
+function toast(type: "success" | "error", message: string) {
+  useToastStore.getState().addToast(type, message);
+}
+
+// Module-level client — reused across all store actions
+let _supabase: ReturnType<typeof createClient> | null = null;
+function getClient() {
+  if (!_supabase) _supabase = createClient();
+  return _supabase;
+}
+
+// ─── Types (identical to mock-db) ──────────────────────────
+
+export type UserRole = "creator" | "campaign_owner" | "admin";
+export type ReachTier =
+  | "never_posted"
+  | "sub_1k"
+  | "1k_5k"
+  | "5k_25k"
+  | "25k_100k"
+  | "100k_500k"
+  | "500k_plus";
+
+export type SocialPlatform = "TIKTOK" | "YOUTUBE" | "INSTAGRAM" | "FACEBOOK";
+
+export type ContentType =
+  | "gameplay_clips"
+  | "existing_content_clips"
+  | "scripted_voiceover"
+  | "exploratory";
+
+export type GameNiche =
+  | "minecraft"
+  | "roblox"
+  | "ugc_sandbox"
+  | "fps_competitive"
+  | "pc_singleplayer"
+  | "social_party_games"
+  | "youtube_content"
+  | "other";
+
+export type CampaignType =
+  | "GAMEPLAY"
+  | "EXISTING_CONTENT"
+  | "SCRIPTED_VOICEOVER"
+  | "LIGHT_INTEGRATION";
+export type CampaignGoal =
+  | "PLAYER_ACQUISITION"
+  | "YOUTUBE_VIEWS"
+  | "BRAND_AWARENESS"
+  | "EVENT_HYPE";
+export type CampaignStatus =
+  | "ACTIVE"
+  | "ENDING_SOON"
+  | "ENDED"
+  | "DRAFT"
+  | "PAUSED";
+
+export type SubmissionStatus = "PENDING" | "APPROVED" | "REJECTED" | "FLAGGED";
+export type TicketStatus = "OPEN" | "IN_PROGRESS" | "RESOLVED" | "CLOSED";
+
+// ─── Entities ──────────────────────────────────────────────
+
+export type User = {
+  id: string;
+  email: string;
+  username: string;
+  role: UserRole;
+  avatarUrl?: string;
+  onboardingCompleted: boolean;
+  contentTypes: ContentType[];
+  gameNiches: GameNiche[];
+  devicePlatforms: string[];
+  reachTier: ReachTier;
+  acquisitionSource: string;
+  verifiedPlatforms: SocialPlatform[];
+  socialLinks: Partial<Record<SocialPlatform, string>>;
+  approvalRate: number;
+  totalSubmissions: number;
+  approvedSubmissions: number;
+  availableBalance: number;
+  pendingBalance: number;
+  lifetimeEarnings: number;
+  stripeConnected: boolean;
+  profilePublic: boolean;
+  showEarnings: boolean;
+  joinDate: string;
+  status: "active" | "suspended";
+  flags: number;
+};
+
+export type Campaign = {
+  id: string;
+  slug: string;
+  name: string;
+  description: string;
+  type: CampaignType;
+  goal: CampaignGoal;
+  status: CampaignStatus;
+  ownerName: string;
+  ownerLogo?: string;
+  thumbnail?: string;
+  platforms: SocialPlatform[];
+  cpmRate: number;
+  totalDeposited: number;
+  totalPaidOut: number;
+  totalViews: number;
+  totalCreators: number;
+  totalSubmissions: number;
+  approvalRate: number;
+  minViews: number;
+  maxPayPerClip: number;
+  maxSubmissionsPerDay: number;
+  gameCategory: string[];
+  requirements: string[];
+  hashtags: string[];
+  ideaStarters: string[];
+  contentLinks: { type: string; label: string; url: string }[];
+  faq: { question: string; answer: string }[];
+  minVideoLength: number;
+  captionInstructions: string;
+  requireApplication: boolean;
+  requireSound: boolean;
+  requireDemographics: boolean;
+  bonusPrize?: { amount: number; description: string };
+  startDate: string;
+  endDate: string;
+  createdAt: string;
+};
+
+export type Submission = {
+  id: string;
+  campaignId: string;
+  campaignName: string;
+  userId: string;
+  username: string;
+  videoUrl: string;
+  platform: SocialPlatform;
+  status: SubmissionStatus;
+  views: number;
+  estimatedEarnings: number;
+  rejectionReason?: string;
+  flagReason?: string;
+  submittedAt: string;
+  reviewedAt?: string;
+  reviewedBy?: string;
+};
+
+export type CampaignMember = {
+  campaignId: string;
+  userId: string;
+  joinedAt: string;
+  status: "active" | "applied" | "rejected";
+};
+
+export type Payout = {
+  id: string;
+  userId: string;
+  amount: number;
+  method: string;
+  status: "completed" | "pending" | "failed";
+  createdAt: string;
+};
+
+export type SupportTicket = {
+  id: string;
+  userId: string;
+  username: string;
+  category: string;
+  subject: string;
+  message: string;
+  status: TicketStatus;
+  messages: { sender: "user" | "support"; text: string; timestamp: string }[];
+  createdAt: string;
+};
+
+export type CrmEntry = {
+  id: string;
+  brandName: string;
+  contactName: string;
+  contactEmail: string;
+  brief: string;
+  status: "new" | "in_progress" | "launched" | "closed";
+  campaignId?: string;
+  createdAt: string;
+};
+
+export type Notification = {
+  id: string;
+  userId: string;
+  title: string;
+  message: string;
+  read: boolean;
+  createdAt: string;
+};
+
+export type ProfileUpdatePayload = Partial<
+  Pick<
+    User,
+    | "username"
+    | "profilePublic"
+    | "showEarnings"
+    | "contentTypes"
+    | "gameNiches"
+    | "devicePlatforms"
+  >
+>;
+
+// ─── Row → Entity mappers ─────────────────────────────────
+
+function profileToUser(row: Record<string, unknown>): User {
+  return {
+    id: row.id as string,
+    email: row.email as string,
+    username: row.username as string,
+    role: row.role as UserRole,
+    avatarUrl: (row.avatar_url as string) || undefined,
+    onboardingCompleted: row.onboarding_completed as boolean,
+    contentTypes: (row.content_types as ContentType[]) || [],
+    gameNiches: (row.game_niches as GameNiche[]) || [],
+    devicePlatforms: (row.device_platforms as string[]) || [],
+    reachTier: row.reach_tier as ReachTier,
+    acquisitionSource: (row.acquisition_source as string) || "",
+    verifiedPlatforms: (row.verified_platforms as SocialPlatform[]) || [],
+    socialLinks:
+      (row.social_links as Partial<Record<SocialPlatform, string>>) || {},
+    approvalRate: Number(row.approval_rate) || 0,
+    totalSubmissions: (row.total_submissions as number) || 0,
+    approvedSubmissions: (row.approved_submissions as number) || 0,
+    availableBalance: Number(row.available_balance) || 0,
+    pendingBalance: Number(row.pending_balance) || 0,
+    lifetimeEarnings: Number(row.lifetime_earnings) || 0,
+    stripeConnected: row.stripe_connected as boolean,
+    profilePublic: row.profile_public as boolean,
+    showEarnings: row.show_earnings as boolean,
+    joinDate: row.join_date
+      ? new Date(row.join_date as string).toISOString().split("T")[0]
+      : new Date().toISOString().split("T")[0],
+    status: row.status as "active" | "suspended",
+    flags: (row.flags as number) || 0,
+  };
+}
+
+function campaignRowToEntity(row: Record<string, unknown>): Campaign {
+  return {
+    id: row.id as string,
+    slug: row.slug as string,
+    name: row.name as string,
+    description: (row.description as string) || "",
+    type: row.type as CampaignType,
+    goal: row.goal as CampaignGoal,
+    status: row.status as CampaignStatus,
+    ownerName: row.owner_name as string,
+    ownerLogo: (row.owner_logo as string) || undefined,
+    thumbnail: (row.thumbnail as string) || undefined,
+    platforms: (row.platforms as SocialPlatform[]) || [],
+    cpmRate: Number(row.cpm_rate) || 0,
+    totalDeposited: Number(row.total_deposited) || 0,
+    totalPaidOut: Number(row.total_paid_out) || 0,
+    totalViews: Number(row.total_views) || 0,
+    totalCreators: (row.total_creators as number) || 0,
+    totalSubmissions: (row.total_submissions as number) || 0,
+    approvalRate: Number(row.approval_rate) || 0,
+    minViews: (row.min_views as number) || 0,
+    maxPayPerClip: Number(row.max_pay_per_clip) || 0,
+    maxSubmissionsPerDay: (row.max_submissions_per_day as number) || 3,
+    gameCategory: (row.game_category as string[]) || [],
+    requirements: (row.requirements as string[]) || [],
+    hashtags: (row.hashtags as string[]) || [],
+    ideaStarters: (row.idea_starters as string[]) || [],
+    contentLinks:
+      (row.content_links as { type: string; label: string; url: string }[]) ||
+      [],
+    faq: (row.faq as { question: string; answer: string }[]) || [],
+    minVideoLength: (row.min_video_length as number) || 0,
+    captionInstructions: (row.caption_instructions as string) || "",
+    requireApplication: row.require_application as boolean,
+    requireSound: row.require_sound as boolean,
+    requireDemographics: row.require_demographics as boolean,
+    bonusPrize:
+      (row.bonus_prize as { amount: number; description: string }) || undefined,
+    startDate: row.start_date
+      ? new Date(row.start_date as string).toISOString().split("T")[0]
+      : "",
+    endDate: row.end_date
+      ? new Date(row.end_date as string).toISOString().split("T")[0]
+      : "",
+    createdAt: row.created_at
+      ? new Date(row.created_at as string).toISOString().split("T")[0]
+      : "",
+  };
+}
+
+function submissionRowToEntity(row: Record<string, unknown>): Submission {
+  return {
+    id: row.id as string,
+    campaignId: row.campaign_id as string,
+    campaignName: row.campaign_name as string,
+    userId: row.user_id as string,
+    username: row.username as string,
+    videoUrl: row.video_url as string,
+    platform: row.platform as SocialPlatform,
+    status: row.status as SubmissionStatus,
+    views: Number(row.views) || 0,
+    estimatedEarnings: Number(row.estimated_earnings) || 0,
+    rejectionReason: (row.rejection_reason as string) || undefined,
+    flagReason: (row.flag_reason as string) || undefined,
+    submittedAt: row.submitted_at as string,
+    reviewedAt: (row.reviewed_at as string) || undefined,
+    reviewedBy: (row.reviewed_by as string) || undefined,
+  };
+}
+
+function memberRowToEntity(row: Record<string, unknown>): CampaignMember {
+  return {
+    campaignId: row.campaign_id as string,
+    userId: row.user_id as string,
+    joinedAt: row.joined_at as string,
+    status: row.status as "active" | "applied" | "rejected",
+  };
+}
+
+function payoutRowToEntity(row: Record<string, unknown>): Payout {
+  return {
+    id: row.id as string,
+    userId: row.user_id as string,
+    amount: Number(row.amount),
+    method: row.method as string,
+    status: row.status as "completed" | "pending" | "failed",
+    createdAt: row.created_at as string,
+  };
+}
+
+function ticketRowToEntity(row: Record<string, unknown>): SupportTicket {
+  return {
+    id: row.id as string,
+    userId: row.user_id as string,
+    username: row.username as string,
+    category: row.category as string,
+    subject: row.subject as string,
+    message: row.message as string,
+    status: row.status as TicketStatus,
+    messages:
+      (row.messages as {
+        sender: "user" | "support";
+        text: string;
+        timestamp: string;
+      }[]) || [],
+    createdAt: row.created_at as string,
+  };
+}
+
+function crmRowToEntity(row: Record<string, unknown>): CrmEntry {
+  return {
+    id: row.id as string,
+    brandName: row.brand_name as string,
+    contactName: row.contact_name as string,
+    contactEmail: row.contact_email as string,
+    brief: (row.brief as string) || "",
+    status: row.status as CrmEntry["status"],
+    campaignId: (row.campaign_id as string) || undefined,
+    createdAt: row.created_at as string,
+  };
+}
+
+function notificationRowToEntity(row: Record<string, unknown>): Notification {
+  return {
+    id: row.id as string,
+    userId: row.user_id as string,
+    title: row.title as string,
+    message: row.message as string,
+    read: row.read as boolean,
+    createdAt: row.created_at as string,
+  };
+}
+
+// ─── Safe profile fields ──────────────────────────────────
+
+const SAFE_PROFILE_FIELDS: (keyof ProfileUpdatePayload)[] = [
+  "username",
+  "profilePublic",
+  "showEarnings",
+  "contentTypes",
+  "gameNiches",
+  "devicePlatforms",
+];
+
+function sanitizeProfileUpdate(data: Partial<User>): ProfileUpdatePayload {
+  const clean: Record<string, unknown> = {};
+  for (const key of SAFE_PROFILE_FIELDS) {
+    if (key in data) {
+      clean[key] = data[key];
+    }
+  }
+  return clean as ProfileUpdatePayload;
+}
+
+// Map camelCase profile fields to snake_case DB columns
+function profilePayloadToRow(
+  data: ProfileUpdatePayload,
+): Record<string, unknown> {
+  const row: Record<string, unknown> = {};
+  if (data.username !== undefined) row.username = data.username;
+  if (data.profilePublic !== undefined) row.profile_public = data.profilePublic;
+  if (data.showEarnings !== undefined) row.show_earnings = data.showEarnings;
+  if (data.contentTypes !== undefined) row.content_types = data.contentTypes;
+  if (data.gameNiches !== undefined) row.game_niches = data.gameNiches;
+  if (data.devicePlatforms !== undefined)
+    row.device_platforms = data.devicePlatforms;
+  return row;
+}
+
+// ─── Store Interface ──────────────────────────────────────
+
+type DBState = {
+  // Hydration flag
+  hydrated: boolean;
+
+  // Current session
+  currentUser: User | null;
+  isAuthenticated: boolean;
+
+  // Data
+  users: User[];
+  campaigns: Campaign[];
+  submissions: Submission[];
+  campaignMembers: CampaignMember[];
+  payouts: Payout[];
+  tickets: SupportTicket[];
+  crmEntries: CrmEntry[];
+  notifications: Notification[];
+
+  // Hydration
+  hydrate: () => Promise<void>;
+
+  // Auth (handled by Supabase Auth — these are kept for compatibility)
+  login: (email: string, role?: UserRole) => void;
+  logout: () => Promise<void>;
+  register: (email: string, username: string) => void;
+
+  // Onboarding
+  completeOnboarding: (data: {
+    contentTypes: ContentType[];
+    gameNiches: GameNiche[];
+    devicePlatforms: string[];
+    socialLinks: Partial<Record<SocialPlatform, string>>;
+    reachTier: ReachTier;
+    acquisitionSource: string;
+  }) => Promise<void>;
+
+  // Campaigns
+  joinCampaign: (campaignId: string) => Promise<void>;
+  applyCampaign: (campaignId: string) => Promise<void>;
+  isJoined: (campaignId: string) => boolean;
+  getCampaign: (id: string) => Campaign | undefined;
+
+  // Submissions
+  submitVideo: (data: {
+    campaignId: string;
+    videoUrl: string;
+    platform: SocialPlatform;
+  }) => Promise<void>;
+  getUserSubmissions: () => Submission[];
+  approveSubmission: (id: string) => Promise<void>;
+  rejectSubmission: (id: string, reason: string) => Promise<void>;
+  flagSubmission: (id: string, reason: string) => Promise<void>;
+
+  // Payouts
+  requestWithdrawal: (amount: number) => Promise<void>;
+  getUserPayouts: () => Payout[];
+
+  // Profile
+  updateProfile: (data: ProfileUpdatePayload) => Promise<void>;
+  verifyPlatform: (platform: SocialPlatform, url: string) => Promise<void>;
+
+  // Support
+  createTicket: (data: {
+    category: string;
+    subject: string;
+    message: string;
+  }) => Promise<void>;
+  replyToTicket: (ticketId: string, message: string) => Promise<void>;
+  getUserTickets: () => SupportTicket[];
+
+  // CRM
+  createCrmEntry: (data: Omit<CrmEntry, "id" | "createdAt">) => Promise<void>;
+  updateCrmStatus: (
+    id: string,
+    status: CrmEntry["status"],
+    campaignId?: string,
+  ) => Promise<void>;
+
+  // Admin
+  updateUserStatus: (
+    userId: string,
+    status: "active" | "suspended",
+  ) => Promise<void>;
+  getAllPendingSubmissions: () => Submission[];
+  getAllFlaggedSubmissions: () => Submission[];
+
+  // Notifications
+  addNotification: (title: string, message: string) => Promise<void>;
+  markNotificationRead: (id: string) => Promise<void>;
+};
+
+// ─── Helper ───────────────────────────────────────────────
+
+function now() {
+  return new Date().toISOString();
+}
+
+// ─── Store ────────────────────────────────────────────────
+
+export const useDB = create<DBState>((set, get) => ({
+  hydrated: false,
+
+  // Session
+  currentUser: null,
+  isAuthenticated: false,
+
+  // Data
+  users: [],
+  campaigns: [],
+  submissions: [],
+  campaignMembers: [],
+  payouts: [],
+  tickets: [],
+  crmEntries: [],
+  notifications: [],
+
+  // ── Hydrate ──
+  hydrate: async () => {
+    const supabase = getClient();
+    const {
+      data: { user: authUser },
+    } = await supabase.auth.getUser();
+
+    if (!authUser) {
+      set({
+        hydrated: true,
+        currentUser: null,
+        isAuthenticated: false,
+        campaigns: [],
+        submissions: [],
+        campaignMembers: [],
+        payouts: [],
+        tickets: [],
+        crmEntries: [],
+        notifications: [],
+      });
+      return;
+    }
+
+    // Fetch profile first to determine role for scoped queries
+    const profile = await withSupabaseRetry(async () =>
+      supabase.from("profiles").select("*").eq("id", authUser.id).single(),
+    ).catch(() => null);
+
+    const currentUser = profile
+      ? profileToUser(profile as Record<string, unknown>)
+      : null;
+
+    const isAdmin = currentUser?.role === "admin";
+
+    // Build scoped queries based on role
+    const submissionsQuery = isAdmin
+      ? supabase
+          .from("submissions")
+          .select("*")
+          .order("submitted_at", { ascending: false })
+      : supabase
+          .from("submissions")
+          .select("*")
+          .eq("user_id", authUser.id)
+          .order("submitted_at", { ascending: false });
+
+    const membersQuery = isAdmin
+      ? supabase.from("campaign_members").select("*")
+      : supabase
+          .from("campaign_members")
+          .select("*")
+          .eq("user_id", authUser.id);
+
+    const payoutsQuery = isAdmin
+      ? supabase
+          .from("payouts")
+          .select("*")
+          .order("created_at", { ascending: false })
+      : supabase
+          .from("payouts")
+          .select("*")
+          .eq("user_id", authUser.id)
+          .order("created_at", { ascending: false });
+
+    const ticketsQuery = isAdmin
+      ? supabase
+          .from("support_tickets")
+          .select("*")
+          .order("created_at", { ascending: false })
+      : supabase
+          .from("support_tickets")
+          .select("*")
+          .eq("user_id", authUser.id)
+          .order("created_at", { ascending: false });
+
+    // Fetch remaining data in parallel (with retry on server errors)
+    const [
+      campaignsData,
+      submissionsData,
+      membersData,
+      payoutsData,
+      ticketsData,
+      crmData,
+      notifsData,
+      usersData,
+    ] = await Promise.all([
+      withSupabaseRetry(async () =>
+        supabase
+          .from("campaigns")
+          .select("*")
+          .order("created_at", { ascending: false }),
+      ).catch(() => []),
+      withSupabaseRetry(async () => submissionsQuery).catch(() => []),
+      withSupabaseRetry(async () => membersQuery).catch(() => []),
+      withSupabaseRetry(async () => payoutsQuery).catch(() => []),
+      withSupabaseRetry(async () => ticketsQuery).catch(() => []),
+      // CRM only for admins
+      isAdmin
+        ? withSupabaseRetry(async () =>
+            supabase
+              .from("crm_entries")
+              .select("*")
+              .order("created_at", { ascending: false }),
+          ).catch(() => [])
+        : Promise.resolve([]),
+      withSupabaseRetry(async () =>
+        supabase
+          .from("notifications")
+          .select("*")
+          .eq("user_id", authUser.id)
+          .order("created_at", { ascending: false }),
+      ).catch(() => []),
+      // All profiles only for admins (non-sensitive fields for others via RLS)
+      isAdmin
+        ? withSupabaseRetry(async () =>
+            supabase.from("profiles").select("*"),
+          ).catch(() => [])
+        : Promise.resolve([]),
+    ]);
+
+    set({
+      hydrated: true,
+      currentUser,
+      isAuthenticated: !!currentUser,
+      users: ((usersData as Record<string, unknown>[]) || []).map((r) =>
+        profileToUser(r),
+      ),
+      campaigns: ((campaignsData as Record<string, unknown>[]) || []).map((r) =>
+        campaignRowToEntity(r),
+      ),
+      submissions: ((submissionsData as Record<string, unknown>[]) || []).map(
+        (r) => submissionRowToEntity(r),
+      ),
+      campaignMembers: ((membersData as Record<string, unknown>[]) || []).map(
+        (r) => memberRowToEntity(r),
+      ),
+      payouts: ((payoutsData as Record<string, unknown>[]) || []).map((r) =>
+        payoutRowToEntity(r),
+      ),
+      tickets: ((ticketsData as Record<string, unknown>[]) || []).map((r) =>
+        ticketRowToEntity(r),
+      ),
+      crmEntries: ((crmData as Record<string, unknown>[]) || []).map((r) =>
+        crmRowToEntity(r),
+      ),
+      notifications: ((notifsData as Record<string, unknown>[]) || []).map(
+        (r) => notificationRowToEntity(r),
+      ),
+    });
+  },
+
+  // ── Auth (no-ops — Supabase Auth handles login/register/logout) ──
+  login: () => {
+    // Auth is now handled by Supabase Auth pages. This is a no-op shim.
+  },
+
+  logout: async () => {
+    const supabase = getClient();
+    await supabase.auth.signOut();
+    set({
+      currentUser: null,
+      isAuthenticated: false,
+      hydrated: true,
+      submissions: [],
+      campaignMembers: [],
+      payouts: [],
+      tickets: [],
+      notifications: [],
+    });
+  },
+
+  register: () => {
+    // Auth is now handled by Supabase Auth pages. This is a no-op shim.
+  },
+
+  // ── Onboarding ──
+  completeOnboarding: async (data) => {
+    const { currentUser } = get();
+    if (!currentUser) return;
+
+    // Optimistic update
+    const updated = { ...currentUser, ...data, onboardingCompleted: true };
+    set((s) => ({
+      currentUser: updated,
+      users: s.users.map((u) => (u.id === updated.id ? updated : u)),
+    }));
+
+    const supabase = getClient();
+    try {
+      await withSupabaseRetry(async () =>
+        supabase
+          .from("profiles")
+          .update({
+            onboarding_completed: true,
+            content_types: data.contentTypes,
+            game_niches: data.gameNiches,
+            device_platforms: data.devicePlatforms,
+            social_links: data.socialLinks,
+            reach_tier: data.reachTier,
+            acquisition_source: data.acquisitionSource,
+          })
+          .eq("id", currentUser.id),
+      );
+      toast("success", "Onboarding complete! Welcome to ClipBox.");
+    } catch (err) {
+      set((s) => ({
+        currentUser,
+        users: s.users.map((u) => (u.id === currentUser.id ? currentUser : u)),
+      }));
+      toast("error", "Failed to save onboarding. Please try again.");
+      console.error("Failed to complete onboarding:", err);
+    }
+  },
+
+  // ── Campaigns ──
+  joinCampaign: async (campaignId) => {
+    const { currentUser, campaignMembers } = get();
+    if (!currentUser) return;
+    const already = campaignMembers.find(
+      (m) => m.campaignId === campaignId && m.userId === currentUser.id,
+    );
+    if (already) return;
+
+    const newMember: CampaignMember = {
+      campaignId,
+      userId: currentUser.id,
+      joinedAt: now(),
+      status: "active",
+    };
+
+    // Optimistic
+    set({ campaignMembers: [...campaignMembers, newMember] });
+
+    const supabase = getClient();
+    try {
+      await withSupabaseRetry(async () =>
+        supabase.from("campaign_members").insert({
+          campaign_id: campaignId,
+          user_id: currentUser.id,
+          status: "active",
+        }),
+      );
+      toast("success", "You joined the campaign!");
+    } catch (err) {
+      set({
+        campaignMembers: campaignMembers.filter(
+          (m) => !(m.campaignId === campaignId && m.userId === currentUser.id),
+        ),
+      });
+      toast("error", "Failed to join campaign. Please try again.");
+      console.error("Failed to join campaign:", err);
+    }
+  },
+
+  applyCampaign: async (campaignId) => {
+    const { currentUser, campaignMembers } = get();
+    if (!currentUser) return;
+    const already = campaignMembers.find(
+      (m) => m.campaignId === campaignId && m.userId === currentUser.id,
+    );
+    if (already) return;
+
+    const newMember: CampaignMember = {
+      campaignId,
+      userId: currentUser.id,
+      joinedAt: now(),
+      status: "applied",
+    };
+
+    set({ campaignMembers: [...campaignMembers, newMember] });
+
+    const supabase = getClient();
+    try {
+      await withSupabaseRetry(async () =>
+        supabase.from("campaign_members").insert({
+          campaign_id: campaignId,
+          user_id: currentUser.id,
+          status: "applied",
+        }),
+      );
+      toast("success", "Application submitted! You'll be notified when reviewed.");
+    } catch (err) {
+      set({ campaignMembers });
+      toast("error", "Failed to apply to campaign. Please try again.");
+      console.error("Failed to apply to campaign:", err);
+    }
+  },
+
+  isJoined: (campaignId) => {
+    const { currentUser, campaignMembers } = get();
+    if (!currentUser) return false;
+    return campaignMembers.some(
+      (m) =>
+        m.campaignId === campaignId &&
+        m.userId === currentUser.id &&
+        m.status === "active",
+    );
+  },
+
+  getCampaign: (id) => {
+    return get().campaigns.find((c) => c.id === id || c.slug === id);
+  },
+
+  // ── Submissions ──
+  submitVideo: async ({ campaignId, videoUrl, platform }) => {
+    const { currentUser, campaigns } = get();
+    if (!currentUser) return;
+    // Server-side URL validation — only allow http(s) protocols
+    try {
+      const parsed = new URL(videoUrl);
+      if (!["http:", "https:"].includes(parsed.protocol)) return;
+    } catch {
+      return;
+    }
+    const campaign = campaigns.find((c) => c.id === campaignId);
+    if (!campaign) return;
+
+    const tempId = `temp_${Date.now()}`;
+    const sub: Submission = {
+      id: tempId,
+      campaignId,
+      campaignName: campaign.name,
+      userId: currentUser.id,
+      username: currentUser.username,
+      videoUrl,
+      platform,
+      status: "PENDING",
+      views: 0,
+      estimatedEarnings: 0,
+      submittedAt: now(),
+    };
+
+    // Optimistic
+    set((s) => ({
+      submissions: [sub, ...s.submissions],
+      currentUser: s.currentUser
+        ? {
+            ...s.currentUser,
+            totalSubmissions: s.currentUser.totalSubmissions + 1,
+          }
+        : null,
+    }));
+
+    const supabase = getClient();
+    try {
+      const data = await withSupabaseRetry(async () =>
+        supabase
+          .from("submissions")
+          .insert({
+            campaign_id: campaignId,
+            user_id: currentUser.id,
+            campaign_name: campaign.name,
+            username: currentUser.username,
+            video_url: videoUrl,
+            platform,
+            status: "PENDING",
+          })
+          .select()
+          .single(),
+      );
+
+      // Replace temp ID with real one
+      if (data) {
+        set((s) => ({
+          submissions: s.submissions.map((sub) =>
+            sub.id === tempId
+              ? submissionRowToEntity(data as Record<string, unknown>)
+              : sub,
+          ),
+        }));
+      }
+
+      // Update profile submission count in DB
+      await withSupabaseRetry(async () =>
+        supabase
+          .from("profiles")
+          .update({
+            total_submissions: currentUser.totalSubmissions + 1,
+          })
+          .eq("id", currentUser.id),
+      ).catch(() => {});
+
+      toast("success", "Video submitted successfully!");
+    } catch (err) {
+      // Revert
+      set((s) => ({
+        submissions: s.submissions.filter((sub) => sub.id !== tempId),
+        currentUser: s.currentUser
+          ? {
+              ...s.currentUser,
+              totalSubmissions: s.currentUser.totalSubmissions - 1,
+            }
+          : null,
+      }));
+      toast("error", "Failed to submit video. Please try again.");
+      console.error("Failed to submit video:", err);
+    }
+  },
+
+  getUserSubmissions: () => {
+    const { currentUser, submissions } = get();
+    if (!currentUser) return [];
+    return submissions.filter((s) => s.userId === currentUser.id);
+  },
+
+  approveSubmission: async (id) => {
+    const { currentUser, campaigns } = get();
+    const sub = get().submissions.find((s) => s.id === id);
+    if (!sub) return;
+
+    const campaign = campaigns.find((c) => c.id === sub.campaignId);
+    const cpmRate = campaign?.cpmRate ?? 0;
+    const earnings = Math.round((sub.views / 1000) * cpmRate * 100) / 100;
+
+    // Optimistic
+    set((s) => ({
+      submissions: s.submissions.map((s) =>
+        s.id === id
+          ? {
+              ...s,
+              status: "APPROVED" as const,
+              estimatedEarnings: earnings,
+              reviewedAt: now(),
+              reviewedBy: currentUser?.id,
+            }
+          : s,
+      ),
+    }));
+
+    // Use atomic RPC that updates submission + user metrics + campaign metrics
+    const supabase = getClient();
+    try {
+      await withSupabaseRetry(async () =>
+        supabase.rpc("approve_submission", {
+          p_submission_id: id,
+          p_cpm_rate: cpmRate,
+        }),
+      );
+      toast("success", "Submission approved.");
+    } catch (error) {
+      toast("error", "Failed to approve submission. Please try again.");
+      console.error("Failed to approve submission:", error);
+    }
+  },
+
+  rejectSubmission: async (id, reason) => {
+    const { currentUser } = get();
+
+    set((s) => ({
+      submissions: s.submissions.map((sub) =>
+        sub.id === id
+          ? {
+              ...sub,
+              status: "REJECTED" as const,
+              rejectionReason: reason,
+              estimatedEarnings: 0,
+              reviewedAt: now(),
+              reviewedBy: currentUser?.id,
+            }
+          : sub,
+      ),
+    }));
+
+    const supabase = getClient();
+    try {
+      await withSupabaseRetry(async () =>
+        supabase
+          .from("submissions")
+          .update({
+            status: "REJECTED",
+            rejection_reason: reason,
+            estimated_earnings: 0,
+            reviewed_at: now(),
+            reviewed_by: currentUser?.id,
+          })
+          .eq("id", id),
+      );
+      toast("success", "Submission rejected.");
+    } catch (err) {
+      toast("error", "Failed to reject submission. Please try again.");
+      console.error("Failed to reject submission:", err);
+    }
+  },
+
+  flagSubmission: async (id, reason) => {
+    set((s) => ({
+      submissions: s.submissions.map((sub) =>
+        sub.id === id
+          ? { ...sub, status: "FLAGGED" as const, flagReason: reason }
+          : sub,
+      ),
+    }));
+
+    const supabase = getClient();
+    try {
+      await withSupabaseRetry(async () =>
+        supabase
+          .from("submissions")
+          .update({
+            status: "FLAGGED",
+            flag_reason: reason,
+          })
+          .eq("id", id),
+      );
+      toast("success", "Submission flagged for review.");
+    } catch (err) {
+      toast("error", "Failed to flag submission. Please try again.");
+      console.error("Failed to flag submission:", err);
+    }
+  },
+
+  // ── Payouts ──
+  requestWithdrawal: async (amount) => {
+    const { currentUser } = get();
+    if (!currentUser || amount > currentUser.availableBalance || amount < 10)
+      return;
+
+    // Optimistic UI update
+    const tempId = `temp_${Date.now()}`;
+    const payout: Payout = {
+      id: tempId,
+      userId: currentUser.id,
+      amount,
+      method: "Stripe Connect",
+      status: "pending",
+      createdAt: now(),
+    };
+    set((s) => ({
+      payouts: [payout, ...s.payouts],
+      currentUser: s.currentUser
+        ? {
+            ...s.currentUser,
+            availableBalance:
+              Math.round((s.currentUser.availableBalance - amount) * 100) / 100,
+          }
+        : null,
+    }));
+
+    // Atomic server-side withdrawal via RPC (balance check + deduct + insert payout in one transaction)
+    const supabase = getClient();
+    try {
+      const payoutId = await withSupabaseRetry(async () =>
+        supabase.rpc("request_withdrawal", { p_amount: amount }),
+      );
+
+      // Replace temp ID with real payout ID
+      if (payoutId) {
+        set((s) => ({
+          payouts: s.payouts.map((p) =>
+            p.id === tempId ? { ...p, id: payoutId as string } : p,
+          ),
+        }));
+      }
+      toast("success", "Withdrawal requested! You'll receive your funds soon.");
+    } catch (error) {
+      // Revert optimistic update
+      set((s) => ({
+        payouts: s.payouts.filter((p) => p.id !== tempId),
+        currentUser: s.currentUser
+          ? {
+              ...s.currentUser,
+              availableBalance: s.currentUser.availableBalance + amount,
+            }
+          : null,
+      }));
+      toast("error", "Failed to request withdrawal. Please try again.");
+      console.error("Failed to request withdrawal:", error);
+    }
+  },
+
+  getUserPayouts: () => {
+    const { currentUser, payouts } = get();
+    if (!currentUser) return [];
+    return payouts.filter((p) => p.userId === currentUser.id);
+  },
+
+  // ── Profile ──
+  updateProfile: async (data) => {
+    const safeData = sanitizeProfileUpdate(data as Partial<User>);
+    const { currentUser } = get();
+    if (!currentUser) return;
+
+    const updated = { ...currentUser, ...safeData };
+
+    // Optimistic
+    set((s) => ({
+      currentUser: updated,
+      users: s.users.map((u) => (u.id === updated.id ? updated : u)),
+    }));
+
+    const supabase = getClient();
+    try {
+      await withSupabaseRetry(async () =>
+        supabase
+          .from("profiles")
+          .update(profilePayloadToRow(safeData))
+          .eq("id", currentUser.id),
+      );
+      toast("success", "Profile updated.");
+    } catch (err) {
+      set((s) => ({
+        currentUser,
+        users: s.users.map((u) => (u.id === currentUser.id ? currentUser : u)),
+      }));
+      toast("error", "Failed to update profile. Please try again.");
+      console.error("Failed to update profile:", err);
+    }
+  },
+
+  verifyPlatform: async (platform, url) => {
+    const { currentUser } = get();
+    if (!currentUser) return;
+
+    const updated = {
+      ...currentUser,
+      verifiedPlatforms: currentUser.verifiedPlatforms.includes(platform)
+        ? currentUser.verifiedPlatforms
+        : [...currentUser.verifiedPlatforms, platform],
+      socialLinks: { ...currentUser.socialLinks, [platform]: url },
+    };
+
+    set((s) => ({
+      currentUser: updated,
+      users: s.users.map((u) => (u.id === updated.id ? updated : u)),
+    }));
+
+    const supabase = getClient();
+    try {
+      await withSupabaseRetry(async () =>
+        supabase
+          .from("profiles")
+          .update({
+            verified_platforms: updated.verifiedPlatforms,
+            social_links: updated.socialLinks,
+          })
+          .eq("id", currentUser.id),
+      );
+      toast("success", "Platform verified!");
+    } catch (err) {
+      set((s) => ({
+        currentUser,
+        users: s.users.map((u) => (u.id === currentUser.id ? currentUser : u)),
+      }));
+      toast("error", "Failed to verify platform. Please try again.");
+      console.error("Failed to verify platform:", err);
+    }
+  },
+
+  // ── Support ──
+  createTicket: async ({ category, subject, message }) => {
+    const { currentUser } = get();
+    if (!currentUser) return;
+
+    const tempId = `temp_${Date.now()}`;
+    const messages = [
+      { sender: "user" as const, text: message, timestamp: now() },
+    ];
+    const ticket: SupportTicket = {
+      id: tempId,
+      userId: currentUser.id,
+      username: currentUser.username,
+      category,
+      subject,
+      message,
+      status: "OPEN",
+      messages,
+      createdAt: new Date().toISOString().split("T")[0],
+    };
+
+    set((s) => ({ tickets: [ticket, ...s.tickets] }));
+
+    const supabase = getClient();
+    try {
+      const data = await withSupabaseRetry(async () =>
+        supabase
+          .from("support_tickets")
+          .insert({
+            user_id: currentUser.id,
+            username: currentUser.username,
+            category,
+            subject,
+            message,
+            status: "OPEN",
+            messages,
+          })
+          .select()
+          .single(),
+      );
+
+      if (data) {
+        set((s) => ({
+          tickets: s.tickets.map((t) =>
+            t.id === tempId
+              ? ticketRowToEntity(data as Record<string, unknown>)
+              : t,
+          ),
+        }));
+      }
+      toast("success", "Support ticket created. We'll get back to you soon!");
+    } catch (err) {
+      set((s) => ({
+        tickets: s.tickets.filter((t) => t.id !== tempId),
+      }));
+      toast("error", "Failed to create support ticket. Please try again.");
+      console.error("Failed to create ticket:", err);
+    }
+  },
+
+  replyToTicket: async (ticketId, message) => {
+    const { currentUser } = get();
+    if (!currentUser) return;
+
+    const newMessage = {
+      sender: (currentUser.role === "admin" ? "support" : "user") as
+        | "user"
+        | "support",
+      text: message,
+      timestamp: now(),
+    };
+
+    // Optimistic
+    set((s) => ({
+      tickets: s.tickets.map((t) =>
+        t.id === ticketId ? { ...t, messages: [...t.messages, newMessage] } : t,
+      ),
+    }));
+
+    const ticket = get().tickets.find((t) => t.id === ticketId);
+    if (!ticket) return;
+
+    const supabase = getClient();
+    try {
+      await withSupabaseRetry(async () =>
+        supabase
+          .from("support_tickets")
+          .update({ messages: ticket.messages })
+          .eq("id", ticketId),
+      );
+      toast("success", "Reply sent.");
+    } catch (err) {
+      toast("error", "Failed to send reply. Please try again.");
+      console.error("Failed to reply to ticket:", err);
+    }
+  },
+
+  getUserTickets: () => {
+    const { currentUser, tickets } = get();
+    if (!currentUser) return [];
+    if (currentUser.role === "admin") return tickets;
+    return tickets.filter((t) => t.userId === currentUser.id);
+  },
+
+  // ── CRM ──
+  createCrmEntry: async (data) => {
+    const tempId = `temp_${Date.now()}`;
+    const entry: CrmEntry = {
+      ...data,
+      id: tempId,
+      createdAt: new Date().toISOString().split("T")[0],
+    };
+
+    set((s) => ({ crmEntries: [entry, ...s.crmEntries] }));
+
+    const supabase = getClient();
+    try {
+      const row = await withSupabaseRetry(async () =>
+        supabase
+          .from("crm_entries")
+          .insert({
+            brand_name: data.brandName,
+            contact_name: data.contactName,
+            contact_email: data.contactEmail,
+            brief: data.brief,
+            status: data.status,
+            campaign_id: data.campaignId || null,
+          })
+          .select()
+          .single(),
+      );
+
+      if (row) {
+        set((s) => ({
+          crmEntries: s.crmEntries.map((e) =>
+            e.id === tempId
+              ? crmRowToEntity(row as Record<string, unknown>)
+              : e,
+          ),
+        }));
+      }
+      toast("success", "CRM entry created.");
+    } catch (err) {
+      set((s) => ({
+        crmEntries: s.crmEntries.filter((e) => e.id !== tempId),
+      }));
+      toast("error", "Failed to create CRM entry. Please try again.");
+      console.error("Failed to create CRM entry:", err);
+    }
+  },
+
+  updateCrmStatus: async (id, status, campaignId) => {
+    set((s) => ({
+      crmEntries: s.crmEntries.map((e) =>
+        e.id === id
+          ? { ...e, status, campaignId: campaignId || e.campaignId }
+          : e,
+      ),
+    }));
+
+    const supabase = getClient();
+    const update: Record<string, unknown> = { status };
+    if (campaignId) update.campaign_id = campaignId;
+    try {
+      await withSupabaseRetry(async () =>
+        supabase.from("crm_entries").update(update).eq("id", id),
+      );
+      toast("success", "CRM status updated.");
+    } catch (err) {
+      toast("error", "Failed to update CRM status. Please try again.");
+      console.error("Failed to update CRM status:", err);
+    }
+  },
+
+  // ── Admin ──
+  updateUserStatus: async (userId, status) => {
+    set((s) => ({
+      users: s.users.map((u) => (u.id === userId ? { ...u, status } : u)),
+    }));
+
+    const supabase = getClient();
+    try {
+      await withSupabaseRetry(async () =>
+        supabase.from("profiles").update({ status }).eq("id", userId),
+      );
+      toast("success", `User ${status === "suspended" ? "suspended" : "activated"}.`);
+    } catch (err) {
+      toast("error", "Failed to update user status. Please try again.");
+      console.error("Failed to update user status:", err);
+    }
+  },
+
+  getAllPendingSubmissions: () => {
+    return get().submissions.filter((s) => s.status === "PENDING");
+  },
+
+  getAllFlaggedSubmissions: () => {
+    return get().submissions.filter((s) => s.status === "FLAGGED");
+  },
+
+  // ── Notifications ──
+  addNotification: async (title, message) => {
+    const { currentUser } = get();
+    if (!currentUser) return;
+
+    const tempId = `temp_${Date.now()}`;
+    const n: Notification = {
+      id: tempId,
+      userId: currentUser.id,
+      title,
+      message,
+      read: false,
+      createdAt: now(),
+    };
+
+    set((s) => ({ notifications: [n, ...s.notifications] }));
+
+    const supabase = getClient();
+    try {
+      const data = await withSupabaseRetry(async () =>
+        supabase
+          .from("notifications")
+          .insert({
+            user_id: currentUser.id,
+            title,
+            message,
+          })
+          .select()
+          .single(),
+      );
+
+      if (data) {
+        set((s) => ({
+          notifications: s.notifications.map((notif) =>
+            notif.id === tempId
+              ? notificationRowToEntity(data as Record<string, unknown>)
+              : notif,
+          ),
+        }));
+      }
+    } catch (err) {
+      set((s) => ({
+        notifications: s.notifications.filter((notif) => notif.id !== tempId),
+      }));
+      toast("error", "Failed to send notification.");
+      console.error("Failed to add notification:", err);
+    }
+  },
+
+  markNotificationRead: async (id) => {
+    set((s) => ({
+      notifications: s.notifications.map((n) =>
+        n.id === id ? { ...n, read: true } : n,
+      ),
+    }));
+
+    const supabase = getClient();
+    try {
+      await withSupabaseRetry(async () =>
+        supabase.from("notifications").update({ read: true }).eq("id", id),
+      );
+    } catch (err) {
+      toast("error", "Failed to update notification.");
+      console.error("Failed to mark notification read:", err);
+    }
+  },
+}));

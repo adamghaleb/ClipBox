@@ -4,16 +4,18 @@ import { useState } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
 import { mockCampaigns, mockTopClips } from "@/lib/mock-data";
-import { cn } from "@/lib/utils";
 import {
+  cn,
   formatCurrency,
   formatNumber,
   formatCountdown,
   formatTimeAgo,
+} from "@/lib/utils";
+import {
   getCampaignTypeBadge,
   getCampaignGoalLabel,
   getStatusBadge,
-} from "@/lib/utils";
+} from "@/lib/status-config";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Search, Upload, DollarSign, ArrowRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { RippleText } from "@/components/ui/ripple-text";
 import { mockCampaigns, platformStats } from "@/lib/mock-data";
 import {
   LandingCampaignCard,
@@ -72,20 +73,25 @@ function HeroSection() {
           </h1>
         </div>
 
-        {/* Subheadline */}
-        <p className="mx-auto mt-6 max-w-2xl text-lg leading-relaxed text-text-secondary sm:text-xl">
-          Join 12,400+ creators and explore campaigns from top games and
-          creators to turn short-form videos into real payouts.
-        </p>
+        {/* Subheadline with ripple text effect */}
+        <div className="mx-auto mt-6 max-w-2xl">
+          <RippleText
+            text="Join 12,400+ creators and explore campaigns from top games and creators to turn short-form videos into real payouts."
+            className="text-lg leading-relaxed sm:text-xl"
+            radius={100}
+            intensity={0.6}
+            resolveSpeed={50}
+          />
+        </div>
 
         {/* CTAs */}
         <div className="mt-10 flex flex-col items-center justify-center gap-4 sm:flex-row">
-          <Link href="#">
+          <Link href="/register">
             <Button size="lg" className="rounded-full px-8">
               Start Earning
             </Button>
           </Link>
-          <Link href="#">
+          <Link href="/for-brands">
             <Button variant="outline" size="lg" className="rounded-full px-8">
               Launch a Campaign
             </Button>
@@ -165,9 +171,14 @@ function HowItWorksSection() {
               <h3 className="mb-2 text-lg font-semibold text-text-primary">
                 {step.title}
               </h3>
-              <p className="text-sm leading-relaxed text-text-secondary">
-                {step.description}
-              </p>
+              <RippleText
+                text={step.description}
+                as="p"
+                className="text-sm leading-relaxed"
+                radius={80}
+                intensity={0.5}
+                resolveSpeed={40}
+              />
             </div>
           ))}
         </div>
@@ -184,13 +195,14 @@ function ForBrandsSection() {
           <h2 className="mb-4 text-2xl font-bold text-text-primary sm:text-3xl">
             Built for Brands &amp; Game Studios
           </h2>
-          <p className="mb-8 text-text-secondary leading-relaxed">
-            Launch performance-based creator campaigns with zero upfront risk.
-            Pay only for real, verified views. Set your budget, define your
-            creative brief, and let thousands of creators compete to make your
-            content go viral.
-          </p>
-          <Link href="#">
+          <RippleText
+            text="Launch performance-based creator campaigns with zero upfront risk. Pay only for real, verified views. Set your budget, define your creative brief, and let thousands of creators compete to make your content go viral."
+            className="mb-8 leading-relaxed"
+            radius={90}
+            intensity={0.5}
+            resolveSpeed={60}
+          />
+          <Link href="/for-brands">
             <Button size="lg" className="rounded-full px-8">
               Partner with ClipBox
               <ArrowRight className="h-4 w-4" />
@@ -209,11 +221,11 @@ function DiscordBanner() {
         <h2 className="mb-3 text-2xl font-bold text-white sm:text-3xl">
           Join 12,400+ clippers on Discord.
         </h2>
-        <p className="mb-8 text-blue-100/80">
+        <p className="mb-8 text-white/85">
           Get campaign alerts, connect with other creators, and share tips to
           maximize your earnings.
         </p>
-        <Link href="#">
+        <Link href="/discord">
           <Button
             variant="secondary"
             size="lg"

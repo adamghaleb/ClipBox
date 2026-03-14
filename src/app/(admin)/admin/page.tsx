@@ -5,7 +5,8 @@ import { mockCampaigns } from "@/lib/mock-data";
 import { Card } from "@/components/ui/card";
 import { StatCard } from "@/components/dashboard/stat-card";
 import { Badge } from "@/components/ui/badge";
-import { formatCurrency, formatNumber, getStatusBadge } from "@/lib/utils";
+import { formatCurrency, formatNumber } from "@/lib/utils";
+import { getStatusBadge } from "@/lib/status-config";
 
 // Compute platform-level metrics from mock data
 const totalDeposited = mockCampaigns.reduce(
