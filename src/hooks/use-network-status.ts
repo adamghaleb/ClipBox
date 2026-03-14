@@ -13,9 +13,11 @@ type NetworkStatus = {
  * and online/offline window events.
  */
 export function useNetworkStatus(): NetworkStatus {
+  // Always start with `true` to match SSR output and avoid hydration mismatch.
+  // The real value is synced in the useEffect below.
   const [status, setStatus] = useState<NetworkStatus>({
-    isOnline: typeof navigator !== "undefined" ? navigator.onLine : true,
-    lastChanged: Date.now(),
+    isOnline: true,
+    lastChanged: 0,
   });
 
   const handleOnline = useCallback(() => {
@@ -27,6 +29,9 @@ export function useNetworkStatus(): NetworkStatus {
   }, []);
 
   useEffect(() => {
+    // Sync actual browser state on mount
+    setStatus({ isOnline: navigator.onLine, lastChanged: Date.now() });
+
     window.addEventListener("online", handleOnline);
     window.addEventListener("offline", handleOffline);
 

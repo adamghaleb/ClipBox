@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import type { CreatorProfile } from "@/types";
@@ -9,6 +9,12 @@ import { ConnectedPlatforms } from "@/components/profile/connected-platforms";
 import { CampaignHistoryTable } from "@/components/profile/campaign-history-table";
 import { NotificationToggles } from "@/components/profile/notification-toggles";
 import { ClipCard } from "@/components/profile/clip-card";
+import { DirtyIndicator } from "@/components/ui/dirty-indicator";
+import { UnsavedChangesDialog } from "@/components/ui/unsaved-changes-dialog";
+import { DraftBanner } from "@/components/ui/draft-banner";
+import { DraftSavedIndicator } from "@/components/ui/draft-saved-indicator";
+import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
+import { useFormAutosave } from "@/hooks/use-form-autosave";
 
 // Mock profile data
 const mockProfile: CreatorProfile = {
@@ -121,13 +127,62 @@ const mockCampaignHistory = [
   },
 ];
 
+type ProfileFormData = {
+  bio: string;
+};
+
 export default function ProfilePage() {
   const [profile, setProfile] = useState(mockProfile);
   const [isEditing, setIsEditing] = useState(false);
+  const [editBio, setEditBio] = useState(profile.bio ?? "");
+  const [showDraftBanner, setShowDraftBanner] = useState(false);
+
+  // ─── Dirty state detection ─────────────────────────────────────────────────
+  const isDirty = useMemo(() => {
+    return isEditing && editBio !== (profile.bio ?? "");
+  }, [isEditing, editBio, profile.bio]);
+
+  const { showDialog, confirmationMessage, confirmLeave, cancelLeave } =
+    useUnsavedChanges({ isDirty });
+
+  // ─── Auto-save & resume ────────────────────────────────────────────────────
+  const formData: ProfileFormData = useMemo(
+    () => ({ bio: editBio }),
+    [editBio],
+  );
+
+  const { hasDraft, resumeDraft, clearDraft, showSavedIndicator } =
+    useFormAutosave({
+      formId: "profile",
+      formData,
+      enabled: isDirty,
+    });
+
+  useEffect(() => {
+    if (hasDraft()) {
+      setShowDraftBanner(true);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  function handleResumeDraft() {
+    const draft = resumeDraft();
+    if (draft) {
+      setEditBio(draft.bio ?? "");
+      setIsEditing(true);
+    }
+    setShowDraftBanner(false);
+  }
+
+  function handleDiscardDraft() {
+    clearDraft();
+    setShowDraftBanner(false);
+  }
 
   function handleSaveBio(bio: string) {
     setProfile((prev) => ({ ...prev, bio }));
     setIsEditing(false);
+    clearDraft();
   }
 
   function togglePrivacy(field: "profilePublic" | "showEarnings") {
@@ -136,6 +191,21 @@ export default function ProfilePage() {
 
   return (
     <div className="p-6 lg:p-8 space-y-8">
+      {/* Unsaved changes dialog */}
+      <UnsavedChangesDialog
+        open={showDialog}
+        message={confirmationMessage}
+        onConfirm={confirmLeave}
+        onCancel={cancelLeave}
+      />
+
+      {/* Draft resume banner */}
+      <DraftBanner
+        visible={showDraftBanner}
+        onResume={handleResumeDraft}
+        onDiscard={handleDiscardDraft}
+      />
+
       {/* Profile Header */}
       <ProfileSettingsForm
         username={profile.username}
@@ -149,6 +219,9 @@ export default function ProfilePage() {
         isEditing={isEditing}
         onToggleEdit={() => setIsEditing(!isEditing)}
         onSaveBio={handleSaveBio}
+        onBioChange={setEditBio}
+        isDirty={isDirty}
+        showSavedIndicator={showSavedIndicator}
       />
 
       {/* Content Types & Game Niches */}

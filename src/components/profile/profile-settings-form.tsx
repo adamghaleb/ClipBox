@@ -6,6 +6,8 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { formatCurrency, formatNumber } from "@/lib/utils";
 import { getApprovalLabel } from "@/lib/status-config";
+import { DirtyIndicator } from "@/components/ui/dirty-indicator";
+import { DraftSavedIndicator } from "@/components/ui/draft-saved-indicator";
 
 export interface ProfileSettingsFormProps {
   username: string;
@@ -19,6 +21,12 @@ export interface ProfileSettingsFormProps {
   isEditing: boolean;
   onToggleEdit: () => void;
   onSaveBio: (bio: string) => void;
+  /** Callback fired when bio text changes during editing (for autosave) */
+  onBioChange?: (bio: string) => void;
+  /** Whether the form has unsaved changes (shows pulsing amber dot) */
+  isDirty?: boolean;
+  /** Whether the "Draft saved" indicator should be visible */
+  showSavedIndicator?: boolean;
 }
 
 export function ProfileSettingsForm({
@@ -33,8 +41,16 @@ export function ProfileSettingsForm({
   isEditing,
   onToggleEdit,
   onSaveBio,
+  onBioChange,
+  isDirty = false,
+  showSavedIndicator = false,
 }: ProfileSettingsFormProps) {
   const [editBio, setEditBio] = useState(bio ?? "");
+
+  function handleBioChange(value: string) {
+    setEditBio(value);
+    onBioChange?.(value);
+  }
 
   const approval = getApprovalLabel(approvalRate, totalSubmissions);
 
@@ -53,9 +69,12 @@ export function ProfileSettingsForm({
         <div className="flex-1 space-y-3">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <div>
-              <h1 className="text-2xl font-bold text-text-primary">
-                {username}
-              </h1>
+              <div className="flex items-center gap-2">
+                <h1 className="text-2xl font-bold text-text-primary">
+                  {username}
+                </h1>
+                <DirtyIndicator isDirty={isDirty} />
+              </div>
               <p className="text-sm text-text-muted">
                 Member since{" "}
                 {new Date(memberSince).toLocaleDateString("en-US", {
@@ -91,14 +110,17 @@ export function ProfileSettingsForm({
             <div className="space-y-2">
               <textarea
                 value={editBio}
-                onChange={(e) => setEditBio(e.target.value)}
+                onChange={(e) => handleBioChange(e.target.value)}
                 rows={3}
                 className="w-full bg-bg-elevated border border-border rounded-xl px-4 py-2.5 text-text-primary placeholder:text-text-muted focus:border-brand focus:outline-none transition-colors resize-none"
                 placeholder="Tell people about yourself..."
               />
-              <Button size="sm" onClick={handleSave}>
-                Save
-              </Button>
+              <div className="flex items-center gap-3">
+                <Button size="sm" onClick={handleSave}>
+                  Save
+                </Button>
+                <DraftSavedIndicator visible={showSavedIndicator} />
+              </div>
             </div>
           ) : (
             <p className="text-sm text-text-secondary">{bio}</p>

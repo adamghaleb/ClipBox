@@ -1,10 +1,16 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import type { BadgeVariant, StatusType } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { DirtyIndicator } from "@/components/ui/dirty-indicator";
+import { UnsavedChangesDialog } from "@/components/ui/unsaved-changes-dialog";
+import { DraftBanner } from "@/components/ui/draft-banner";
+import { DraftSavedIndicator } from "@/components/ui/draft-saved-indicator";
+import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
+import { useFormAutosave } from "@/hooks/use-form-autosave";
 import { useProtectedRoute } from "@/hooks/use-protected-route";
 import { useDB } from "@/lib/supabase/db";
 import type { TicketStatus } from "@/lib/supabase/db";
@@ -42,6 +48,56 @@ export default function SupportPage() {
   const [submitted, setSubmitted] = useState(false);
   const [expandedTicket, setExpandedTicket] = useState<string | null>(null);
   const [replyText, setReplyText] = useState("");
+  const [showDraftBanner, setShowDraftBanner] = useState(false);
+
+  // ── Dirty state detection ──────────────────────────────────────────────────
+  const isDirty = useMemo(() => {
+    return category !== "" || subject !== "" || message !== "";
+  }, [category, subject, message]);
+
+  const { showDialog, confirmationMessage, confirmLeave, cancelLeave } =
+    useUnsavedChanges({ isDirty });
+
+  // ── Auto-save & resume ─────────────────────────────────────────────────────
+  type SupportFormData = {
+    category: string;
+    subject: string;
+    message: string;
+  };
+
+  const formData: SupportFormData = useMemo(
+    () => ({ category, subject, message }),
+    [category, subject, message],
+  );
+
+  const { hasDraft, resumeDraft, clearDraft, showSavedIndicator } =
+    useFormAutosave({
+      formId: "support-ticket",
+      formData,
+      enabled: isDirty,
+    });
+
+  useEffect(() => {
+    if (hasDraft()) {
+      setShowDraftBanner(true);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  function handleResumeDraft() {
+    const draft = resumeDraft();
+    if (draft) {
+      setCategory(draft.category ?? "");
+      setSubject(draft.subject ?? "");
+      setMessage(draft.message ?? "");
+    }
+    setShowDraftBanner(false);
+  }
+
+  function handleDiscardDraft() {
+    clearDraft();
+    setShowDraftBanner(false);
+  }
 
   // Auto-dismiss success message
   useEffect(() => {
@@ -65,6 +121,7 @@ export default function SupportPage() {
     setSubject("");
     setMessage("");
     setFileName("");
+    clearDraft();
     setSubmitted(true);
   }
 
@@ -83,14 +140,32 @@ export default function SupportPage() {
 
   return (
     <div className="p-6 lg:p-8 space-y-8">
+      {/* Unsaved changes dialog */}
+      <UnsavedChangesDialog
+        open={showDialog}
+        message={confirmationMessage}
+        onConfirm={confirmLeave}
+        onCancel={cancelLeave}
+      />
+
       {/* Header */}
       <div>
-        <h1 className="text-2xl font-bold text-text-primary">Support</h1>
+        <div className="flex items-center gap-2">
+          <h1 className="text-2xl font-bold text-text-primary">Support</h1>
+          <DirtyIndicator isDirty={isDirty} />
+        </div>
         <p className="mt-1 text-sm text-text-muted">
           Need help? Submit a ticket and we will get back to you within 24
           hours.
         </p>
       </div>
+
+      {/* Draft resume banner */}
+      <DraftBanner
+        visible={showDraftBanner}
+        onResume={handleResumeDraft}
+        onDiscard={handleDiscardDraft}
+      />
 
       {/* Submit a Ticket */}
       <Card className="p-6">
@@ -209,10 +284,13 @@ export default function SupportPage() {
             </div>
           </div>
 
-          {/* Submit */}
-          <Button type="submit" size="lg">
-            Submit Ticket
-          </Button>
+          {/* Submit + draft indicator */}
+          <div className="flex items-center gap-3">
+            <Button type="submit" size="lg">
+              Submit Ticket
+            </Button>
+            <DraftSavedIndicator visible={showSavedIndicator} />
+          </div>
         </form>
       </Card>
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo, useCallback, useRef } from "react";
+import { useState, useMemo, useCallback, useRef, useEffect } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -22,6 +22,12 @@ import { PlatformIcon } from "@/components/ui/platform-icon";
 import { cn, formatCurrency } from "@/lib/utils";
 import { getCampaignTypeBadge } from "@/lib/status-config";
 import { mockCampaigns } from "@/lib/mock-data";
+import { DirtyIndicator } from "@/components/ui/dirty-indicator";
+import { UnsavedChangesDialog } from "@/components/ui/unsaved-changes-dialog";
+import { DraftBanner } from "@/components/ui/draft-banner";
+import { DraftSavedIndicator } from "@/components/ui/draft-saved-indicator";
+import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
+import { useFormAutosave } from "@/hooks/use-form-autosave";
 import type { Campaign, SocialPlatform } from "@/types";
 
 // ─── URL Platform detection ──────────────────────────────────────────────────
@@ -81,6 +87,72 @@ export default function SubmitPage() {
   const [ftcAgreed, setFtcAgreed] = useState(false);
   const [rulesAgreed, setRulesAgreed] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  const [showDraftBanner, setShowDraftBanner] = useState(false);
+
+  // Screen reader announcement for upload states
+  const [uploadAnnouncement, setUploadAnnouncement] = useState("");
+
+  // ── Dirty state detection ──────────────────────────────────────────────────
+  const isDirty = useMemo(() => {
+    return (
+      videoUrl !== "" ||
+      Object.values(requirementChecks).some(Boolean) ||
+      ftcAgreed ||
+      rulesAgreed ||
+      screenshotFile !== null
+    );
+  }, [videoUrl, requirementChecks, ftcAgreed, rulesAgreed, screenshotFile]);
+
+  const { showDialog, confirmationMessage, confirmLeave, cancelLeave } =
+    useUnsavedChanges({ isDirty: isDirty && !submitted });
+
+  // ── Auto-save & resume ─────────────────────────────────────────────────────
+  type SubmitFormData = {
+    videoUrl: string;
+    requirementChecks: Record<string, boolean>;
+    ftcAgreed: boolean;
+    rulesAgreed: boolean;
+  };
+
+  const formData: SubmitFormData = useMemo(
+    () => ({
+      videoUrl,
+      requirementChecks,
+      ftcAgreed,
+      rulesAgreed,
+    }),
+    [videoUrl, requirementChecks, ftcAgreed, rulesAgreed],
+  );
+
+  const { hasDraft, resumeDraft, clearDraft, showSavedIndicator } =
+    useFormAutosave({
+      formId: `submit-${campaignId}`,
+      formData,
+      enabled: isDirty && !submitted,
+    });
+
+  useEffect(() => {
+    if (hasDraft()) {
+      setShowDraftBanner(true);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  function handleResumeDraft() {
+    const draft = resumeDraft();
+    if (draft) {
+      setVideoUrl(draft.videoUrl ?? "");
+      setRequirementChecks(draft.requirementChecks ?? {});
+      setFtcAgreed(draft.ftcAgreed ?? false);
+      setRulesAgreed(draft.rulesAgreed ?? false);
+    }
+    setShowDraftBanner(false);
+  }
+
+  function handleDiscardDraft() {
+    clearDraft();
+    setShowDraftBanner(false);
+  }
 
   // Detected platform from URL
   const detectedPlatform = useMemo(() => detectPlatform(videoUrl), [videoUrl]);
@@ -118,8 +190,14 @@ export default function SubmitPage() {
 
   // File handling
   function handleFileSelect(file: File) {
-    if (!file.type.startsWith("image/")) return;
+    if (!file.type.startsWith("image/")) {
+      setUploadAnnouncement(
+        "Invalid file type. Please upload a PNG or JPG image.",
+      );
+      return;
+    }
     setScreenshotFile(file);
+    setUploadAnnouncement(`Screenshot uploaded: ${file.name}`);
     const reader = new FileReader();
     reader.onload = (e) => setScreenshotPreview(e.target?.result as string);
     reader.readAsDataURL(file);
@@ -135,11 +213,20 @@ export default function SubmitPage() {
   function removeScreenshot() {
     setScreenshotFile(null);
     setScreenshotPreview(null);
+    setUploadAnnouncement("Screenshot removed.");
     if (fileInputRef.current) fileInputRef.current.value = "";
+  }
+
+  function handleDropZoneKeyDown(e: React.KeyboardEvent) {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      fileInputRef.current?.click();
+    }
   }
 
   function handleSubmit() {
     if (!canSubmit) return;
+    clearDraft();
     setSubmitted(true);
   }
 
@@ -251,6 +338,19 @@ export default function SubmitPage() {
 
   return (
     <div className="mx-auto max-w-2xl px-4 py-8 sm:px-6">
+      {/* Unsaved changes dialog */}
+      <UnsavedChangesDialog
+        open={showDialog}
+        message={confirmationMessage}
+        onConfirm={confirmLeave}
+        onCancel={cancelLeave}
+      />
+
+      {/* Screen reader live region for upload announcements */}
+      <div aria-live="polite" aria-atomic="true" className="sr-only">
+        {uploadAnnouncement}
+      </div>
+
       {/* Back button */}
       <button
         onClick={() => router.back()}
@@ -259,6 +359,13 @@ export default function SubmitPage() {
         <ArrowLeft className="h-4 w-4" />
         Back to campaign
       </button>
+
+      {/* Draft resume banner */}
+      <DraftBanner
+        visible={showDraftBanner}
+        onResume={handleResumeDraft}
+        onDiscard={handleDiscardDraft}
+      />
 
       {/* Campaign header */}
       <Card className="mb-6 overflow-hidden">
@@ -277,9 +384,12 @@ export default function SubmitPage() {
             )}
           </div>
           <div className="flex-1 min-w-0">
-            <h1 className="text-lg font-bold text-text-primary truncate">
-              {campaign.name}
-            </h1>
+            <div className="flex items-center gap-2">
+              <h1 className="text-lg font-bold text-text-primary truncate">
+                {campaign.name}
+              </h1>
+              <DirtyIndicator isDirty={isDirty} />
+            </div>
             <div className="mt-1 flex flex-wrap items-center gap-2">
               <Badge
                 variant={
@@ -492,6 +602,13 @@ export default function SubmitPage() {
                 </div>
               ) : (
                 <div
+                  role="button"
+                  tabIndex={0}
+                  aria-label={
+                    isDragging
+                      ? "Drop your screenshot here to upload"
+                      : "Click or press Enter to upload a demographics screenshot. PNG or JPG up to 10MB."
+                  }
                   onDragOver={(e) => {
                     e.preventDefault();
                     setIsDragging(true);
@@ -499,8 +616,10 @@ export default function SubmitPage() {
                   onDragLeave={() => setIsDragging(false)}
                   onDrop={handleDrop}
                   onClick={() => fileInputRef.current?.click()}
+                  onKeyDown={handleDropZoneKeyDown}
                   className={cn(
                     "flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed px-4 py-8 transition-all duration-200",
+                    "focus:outline-none focus:ring-2 focus:ring-brand/50 focus:ring-offset-2 focus:ring-offset-bg-card",
                     isDragging
                       ? "border-brand bg-brand/5"
                       : "border-border hover:border-border-strong hover:bg-bg-elevated",
@@ -522,6 +641,7 @@ export default function SubmitPage() {
                     type="file"
                     accept="image/*"
                     className="hidden"
+                    aria-hidden="true"
                     onChange={(e) => {
                       const file = e.target.files?.[0];
                       if (file) handleFileSelect(file);
@@ -565,37 +685,43 @@ export default function SubmitPage() {
         </CardContent>
       </Card>
 
-      {/* Submit button */}
-      <DisabledTooltip
-        disabled={!canSubmit}
-        reason={
-          !urlValid
-            ? "Enter a valid video URL to submit."
-            : !platformAllowed
-              ? "The detected platform is not accepted for this campaign."
-              : !allRequirementsMet
-                ? "Complete all checklist items before submitting."
-                : !ftcAgreed || !rulesAgreed
-                  ? "Agree to the FTC compliance and submission rules to continue."
-                  : !demographicsOk
-                    ? "Upload a demographics screenshot to submit."
-                    : "Complete all requirements to submit."
-        }
-        className="w-full"
-      >
-        <Button
-          size="lg"
+      {/* Submit button + draft saved indicator */}
+      <div className="space-y-2">
+        <DisabledTooltip
           disabled={!canSubmit}
-          onClick={handleSubmit}
+          reason={
+            !urlValid
+              ? "Enter a valid video URL to submit."
+              : !platformAllowed
+                ? "The detected platform is not accepted for this campaign."
+                : !allRequirementsMet
+                  ? "Complete all checklist items before submitting."
+                  : !ftcAgreed || !rulesAgreed
+                    ? "Agree to the FTC compliance and submission rules to continue."
+                    : !demographicsOk
+                      ? "Upload a demographics screenshot to submit."
+                      : "Complete all requirements to submit."
+          }
           className="w-full"
         >
-          <Upload className="h-4 w-4" />
-          Submit Video
-        </Button>
-      </DisabledTooltip>
+          <Button
+            size="lg"
+            disabled={!canSubmit}
+            onClick={handleSubmit}
+            className="w-full"
+          >
+            <Upload className="h-4 w-4" />
+            Submit Video
+          </Button>
+        </DisabledTooltip>
+
+        <div className="flex items-center justify-center">
+          <DraftSavedIndicator visible={showSavedIndicator} />
+        </div>
+      </div>
 
       {/* Helper text */}
-      {!canSubmit && (
+      {!canSubmit && !showSavedIndicator && (
         <p className="mt-3 text-center text-xs text-text-muted">
           Complete all checklist items, add a valid video URL, and agree to the
           terms above to submit.

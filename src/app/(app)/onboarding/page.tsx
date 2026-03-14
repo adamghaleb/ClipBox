@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback, useMemo } from "react";
+import { useState, useCallback, useMemo, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { ArrowLeft, ArrowRight, Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -17,6 +17,12 @@ import {
 import type { SocialLinksState } from "@/components/onboarding/onboarding-social-links";
 import { OnboardingStepRenderer } from "@/components/onboarding/onboarding-step-renderer";
 import { OnboardingCompletion } from "@/components/onboarding/onboarding-completion";
+import { DirtyIndicator } from "@/components/ui/dirty-indicator";
+import { UnsavedChangesDialog } from "@/components/ui/unsaved-changes-dialog";
+import { DraftBanner } from "@/components/ui/draft-banner";
+import { DraftSavedIndicator } from "@/components/ui/draft-saved-indicator";
+import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
+import { useFormAutosave } from "@/hooks/use-form-autosave";
 
 // ─── Component ───────────────────────────────────────────────────────────────
 
@@ -44,6 +50,79 @@ export default function OnboardingPage() {
     youtube: "",
     facebook: "",
   });
+
+  const [showDraftBanner, setShowDraftBanner] = useState(false);
+
+  // ─── Dirty state detection ─────────────────────────────────────────────────
+  const isDirty = useMemo(() => {
+    return (
+      data.contentTypes.length > 0 ||
+      data.gameNiches.length > 0 ||
+      data.devicePlatforms.length > 0 ||
+      data.reachTier !== "" ||
+      data.acquisitionSource !== "" ||
+      Object.values(socialLinks).some((v) => v !== "")
+    );
+  }, [data, socialLinks]);
+
+  const { showDialog, confirmationMessage, confirmLeave, cancelLeave } =
+    useUnsavedChanges({ isDirty: isDirty && !completed });
+
+  // ─── Auto-save & resume ────────────────────────────────────────────────────
+  const formData = useMemo(
+    () => ({
+      data,
+      socialLinks,
+      step,
+      otherGameNiche,
+      otherDiscovery,
+      showOtherGame,
+      showOtherDiscovery,
+    }),
+    [
+      data,
+      socialLinks,
+      step,
+      otherGameNiche,
+      otherDiscovery,
+      showOtherGame,
+      showOtherDiscovery,
+    ],
+  );
+
+  const { hasDraft, resumeDraft, clearDraft, showSavedIndicator } =
+    useFormAutosave({
+      formId: "onboarding",
+      formData,
+      enabled: isDirty && !completed,
+    });
+
+  useEffect(() => {
+    if (hasDraft()) {
+      setShowDraftBanner(true);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  function handleResumeDraft() {
+    const draft = resumeDraft();
+    if (draft) {
+      if (draft.data) setData(draft.data);
+      if (draft.socialLinks) setSocialLinks(draft.socialLinks);
+      if (draft.step) setStep(draft.step);
+      if (draft.otherGameNiche) setOtherGameNiche(draft.otherGameNiche);
+      if (draft.otherDiscovery) setOtherDiscovery(draft.otherDiscovery);
+      if (draft.showOtherGame) setShowOtherGame(draft.showOtherGame);
+      if (draft.showOtherDiscovery)
+        setShowOtherDiscovery(draft.showOtherDiscovery);
+    }
+    setShowDraftBanner(false);
+  }
+
+  function handleDiscardDraft() {
+    clearDraft();
+    setShowDraftBanner(false);
+  }
 
   // ─── Handlers ────────────────────────────────────────────────────────────
 
@@ -143,6 +222,7 @@ export default function OnboardingPage() {
         showOtherDiscovery,
       );
       useDB.getState().completeOnboarding(payload);
+      clearDraft();
       setCompleted(true);
       return;
     }
@@ -163,11 +243,20 @@ export default function OnboardingPage() {
 
   return (
     <div className="flex min-h-screen flex-col hero-gradient">
+      {/* Unsaved changes dialog */}
+      <UnsavedChangesDialog
+        open={showDialog}
+        message={confirmationMessage}
+        onConfirm={confirmLeave}
+        onCancel={cancelLeave}
+      />
+
       {/* Top progress area */}
       <div className="mx-auto w-full max-w-lg px-4 pt-8 sm:pt-12">
         <div className="mb-8 flex items-center justify-center gap-2">
           <ClipBoxLogo size={28} />
           <span className="text-lg font-bold text-brand">ClipBox</span>
+          <DirtyIndicator isDirty={isDirty} />
         </div>
 
         <div className="mb-2 flex items-center justify-between text-xs text-text-muted">
@@ -181,6 +270,15 @@ export default function OnboardingPage() {
 
       {/* Step content */}
       <div className="flex flex-1 flex-col items-center px-4 pb-8">
+        {/* Draft resume banner */}
+        <div className="w-full max-w-lg">
+          <DraftBanner
+            visible={showDraftBanner}
+            onResume={handleResumeDraft}
+            onDiscard={handleDiscardDraft}
+          />
+        </div>
+
         <AnimatePresence mode="wait" custom={direction}>
           <motion.div
             key={step}
@@ -228,14 +326,17 @@ export default function OnboardingPage() {
             <div />
           )}
 
-          <Button onClick={goNext} disabled={!canProceed} className="gap-2">
-            {step === TOTAL_STEPS ? "Complete Setup" : "Continue"}
-            {step < TOTAL_STEPS ? (
-              <ArrowRight className="h-4 w-4" />
-            ) : (
-              <Check className="h-4 w-4" />
-            )}
-          </Button>
+          <div className="flex items-center gap-3">
+            <Button onClick={goNext} disabled={!canProceed} className="gap-2">
+              {step === TOTAL_STEPS ? "Complete Setup" : "Continue"}
+              {step < TOTAL_STEPS ? (
+                <ArrowRight className="h-4 w-4" />
+              ) : (
+                <Check className="h-4 w-4" />
+              )}
+            </Button>
+            <DraftSavedIndicator visible={showSavedIndicator} />
+          </div>
         </div>
       </div>
     </div>
