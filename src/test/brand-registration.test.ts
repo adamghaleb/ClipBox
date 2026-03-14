@@ -68,7 +68,7 @@ function makeUser(overrides: Partial<User> = {}): User {
     status: "active",
     flags: 0,
     ...overrides,
-  };
+  } as User;
 }
 
 // ── Reset store between tests ────────────────────────────────────

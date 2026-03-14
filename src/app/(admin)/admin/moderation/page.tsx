@@ -5,7 +5,9 @@ import { useDB } from "@/lib/supabase/db";
 import { useRealtimeSubmissions } from "@/hooks/use-realtime";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import type { StatusType } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { DisabledTooltip } from "@/components/ui/disabled-tooltip";
 import { PlatformIcon } from "@/components/ui/platform-icon";
 import { formatNumber, formatTimeAgo } from "@/lib/utils";
 
@@ -193,7 +195,7 @@ export default function ModerationPage() {
       <div className="flex gap-1 rounded-xl bg-bg-elevated p-1 w-fit">
         <button
           onClick={() => setActiveTab("review")}
-          className={`rounded-lg px-4 py-2 text-sm font-medium transition-all ${
+          className={`rounded-lg px-4 py-2 text-sm font-medium transition-all min-h-11 ${
             activeTab === "review"
               ? "bg-brand text-white shadow-lg shadow-brand/20"
               : "text-text-secondary hover:text-text-primary"
@@ -206,7 +208,7 @@ export default function ModerationPage() {
         </button>
         <button
           onClick={() => setActiveTab("viewbot")}
-          className={`rounded-lg px-4 py-2 text-sm font-medium transition-all ${
+          className={`rounded-lg px-4 py-2 text-sm font-medium transition-all min-h-11 ${
             activeTab === "viewbot"
               ? "bg-brand text-white shadow-lg shadow-brand/20"
               : "text-text-secondary hover:text-text-primary"
@@ -532,17 +534,25 @@ export default function ModerationPage() {
                   >
                     Cancel
                   </Button>
-                  <Button
-                    variant="danger"
-                    size="sm"
+                  <DisabledTooltip
                     disabled={
                       !selectedReason ||
                       (selectedReason === "Custom reason" && !customReason)
                     }
-                    onClick={() => handleReject(rejectingId)}
+                    reason="Select a rejection reason before confirming."
                   >
-                    Confirm Rejection
-                  </Button>
+                    <Button
+                      variant="danger"
+                      size="sm"
+                      disabled={
+                        !selectedReason ||
+                        (selectedReason === "Custom reason" && !customReason)
+                      }
+                      onClick={() => handleReject(rejectingId)}
+                    >
+                      Confirm Rejection
+                    </Button>
+                  </DisabledTooltip>
                 </div>
               </div>
             </div>
@@ -568,7 +578,9 @@ export default function ModerationPage() {
                     >
                       {flag.videoUrl.replace("https://", "")}
                     </a>
-                    <Badge variant="amber">Flagged</Badge>
+                    <Badge variant="red" status="flagged">
+                      Flagged
+                    </Badge>
                   </div>
 
                   <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">

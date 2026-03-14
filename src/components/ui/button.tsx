@@ -17,9 +17,9 @@ const variantStyles: Record<ButtonVariant, string> = {
 };
 
 const sizeStyles: Record<ButtonSize, string> = {
-  sm: "px-3 py-1.5 text-sm rounded-lg",
-  md: "px-4 py-2.5 text-sm rounded-xl",
-  lg: "px-6 py-3 text-base rounded-xl",
+  sm: "px-3 py-1.5 text-sm rounded-lg min-h-11",
+  md: "px-4 py-2.5 text-sm rounded-xl min-h-11",
+  lg: "px-6 py-3 text-base rounded-xl min-h-12",
 };
 
 export const Button = forwardRef<

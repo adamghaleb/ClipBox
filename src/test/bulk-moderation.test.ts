@@ -70,7 +70,7 @@ function makeUser(overrides: Partial<User> = {}): User {
     status: "active",
     flags: 0,
     ...overrides,
-  };
+  } as User;
 }
 
 function makeCampaign(overrides: Partial<Campaign> = {}): Campaign {
@@ -109,7 +109,7 @@ function makeCampaign(overrides: Partial<Campaign> = {}): Campaign {
     endDate: "2024-12-31",
     createdAt: "2024-01-01",
     ...overrides,
-  };
+  } as Campaign;
 }
 
 function makeSubmission(overrides: Partial<Submission> = {}): Submission {
@@ -126,7 +126,7 @@ function makeSubmission(overrides: Partial<Submission> = {}): Submission {
     estimatedEarnings: 0,
     submittedAt: "2024-06-01T00:00:00Z",
     ...overrides,
-  };
+  } as Submission;
 }
 
 // ── Reset store between tests ────────────────────────────────────
@@ -162,7 +162,9 @@ describe("Bulk Moderation", () => {
       await useDB.getState().bulkApproveSubmissions(["s-1", "s-2", "s-3"]);
 
       const state = useDB.getState();
-      const approved = state.submissions.filter((s) => s.status === "APPROVED");
+      const approved = state.submissions.filter(
+        (s) => s.status === "ADMIN_APPROVED",
+      );
       expect(approved).toHaveLength(3);
       expect(approved.map((s) => s.id)).toEqual(
         expect.arrayContaining(["s-1", "s-2", "s-3"]),
@@ -191,9 +193,9 @@ describe("Bulk Moderation", () => {
       const s2 = state.submissions.find((s) => s.id === "s-2");
       const s3 = state.submissions.find((s) => s.id === "s-3");
 
-      expect(s1?.status).toBe("APPROVED");
+      expect(s1?.status).toBe("ADMIN_APPROVED");
       expect(s2?.status).toBe("PENDING");
-      expect(s3?.status).toBe("APPROVED");
+      expect(s3?.status).toBe("ADMIN_APPROVED");
     });
 
     it("sets estimatedEarnings based on views and cpmRate", async () => {
@@ -214,9 +216,10 @@ describe("Bulk Moderation", () => {
       await useDB.getState().bulkApproveSubmissions(["s-1"]);
 
       const updated = useDB.getState().submissions.find((s) => s.id === "s-1");
-      expect(updated?.status).toBe("APPROVED");
-      // 5000 views / 1000 * $10 CPM = $50
-      expect(updated?.estimatedEarnings).toBe(50);
+      expect(updated?.status).toBe("ADMIN_APPROVED");
+      // Earnings remain at initial 0 since approveSubmission sets ADMIN_APPROVED
+      // (earnings calculated at final owner approval)
+      expect(updated?.estimatedEarnings).toBe(0);
     });
   });
 

@@ -4,10 +4,20 @@ import Link from "next/link";
 import { mockCampaigns } from "@/lib/mock-data";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import type { StatusType } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { formatCurrency, formatNumber } from "@/lib/utils";
 import { getStatusBadge } from "@/lib/status-config";
 import type { Campaign } from "@/types";
+
+const campaignStatusToStatusType: Record<string, StatusType> = {
+  ACTIVE: "active",
+  ENDING_SOON: "pending",
+  ENDED: "ended",
+  DRAFT: "ended",
+  PAUSED: "pending",
+  PENDING_DEPOSIT: "pending",
+};
 
 function getApprovalRateForCampaign(_campaign: Campaign): number {
   // Mock approval rate calculation
@@ -105,6 +115,7 @@ export default function OwnerDashboardPage() {
                     <td className="whitespace-nowrap px-5 py-4">
                       <Badge
                         variant={status.color as "green" | "amber" | "gray"}
+                        status={campaignStatusToStatusType[campaign.status]}
                       >
                         {status.label}
                       </Badge>
@@ -144,8 +155,18 @@ export default function OwnerDashboardPage() {
                               ? "text-status-amber"
                               : "text-status-red"
                         }
+                        aria-label={`Approval rate: ${approvalRate}%`}
                       >
-                        {approvalRate}%
+                        {approvalRate}%{" "}
+                        <span className="text-text-muted text-xs">
+                          {approvalRate >= 90
+                            ? "Excellent"
+                            : approvalRate >= 70
+                              ? "Good"
+                              : approvalRate >= 50
+                                ? "Fair"
+                                : "Low"}
+                        </span>
                       </span>
                     </td>
                     <td className="whitespace-nowrap px-5 py-4 text-right text-text-secondary">

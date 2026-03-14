@@ -10,7 +10,9 @@ import {
   getStatusBadge,
 } from "@/lib/status-config";
 import { Badge } from "@/components/ui/badge";
+import type { StatusType } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { DisabledTooltip } from "@/components/ui/disabled-tooltip";
 import { Progress } from "@/components/ui/progress";
 import { PlatformIcon, PlatformIconRow } from "@/components/ui/platform-icon";
 import { FaqAccordionItem } from "@/components/campaigns/campaign-faq-accordion-item";
@@ -42,6 +44,15 @@ const TAB_LABELS: Record<DrawerTab, string> = {
   overview: "Overview",
   requirements: "Requirements",
   resources: "Resources",
+};
+
+const campaignStatusToStatusType: Record<string, StatusType> = {
+  ACTIVE: "active",
+  ENDING_SOON: "pending",
+  ENDED: "ended",
+  DRAFT: "ended",
+  PAUSED: "pending",
+  PENDING_DEPOSIT: "pending",
 };
 
 // ─── Top Clip Card ─────────────────────────────────────────────────────────────
@@ -177,14 +188,15 @@ export function CampaignDetailDrawer({
             {/* Close button */}
             <button
               onClick={onClose}
-              className="absolute right-4 top-4 z-10 rounded-lg p-2 text-text-muted transition-colors hover:bg-bg-elevated hover:text-text-primary"
+              aria-label="Close drawer"
+              className="absolute right-4 top-4 z-10 flex min-h-11 min-w-11 items-center justify-center rounded-lg text-text-muted transition-colors hover:bg-bg-elevated hover:text-text-primary"
             >
               <X className="h-5 w-5" />
             </button>
 
             {/* Scrollable content */}
             <div className="flex-1 overflow-y-auto">
-              {/* ── Header Block (always visible) ───────────────────── */}
+              {/* ── Header Block ──────────────────────────────────────── */}
               <div className="border-b border-border p-6">
                 {/* Brand row */}
                 <div className="mb-3 flex items-center gap-3">
@@ -208,6 +220,7 @@ export function CampaignDetailDrawer({
                 <div className="mb-4 flex flex-wrap items-center gap-2">
                   <Badge
                     variant={statusBadge.color as "green" | "amber" | "gray"}
+                    status={campaignStatusToStatusType[campaign.status]}
                   >
                     {statusBadge.label}
                   </Badge>
@@ -569,17 +582,23 @@ export function CampaignDetailDrawer({
 
             {/* ── Sticky Footer CTA ─────────────────────────────────── */}
             <div className="border-t border-border bg-bg-surface p-4">
-              <Button
-                variant={ctaVariant}
-                size="lg"
+              <DisabledTooltip
                 disabled={ctaDisabled}
+                reason="This campaign has ended and is no longer accepting submissions."
                 className="w-full"
               >
-                {campaign.requireApplication && !isEnded && (
-                  <Lock className="h-4 w-4" />
-                )}
-                {ctaLabel}
-              </Button>
+                <Button
+                  variant={ctaVariant}
+                  size="lg"
+                  disabled={ctaDisabled}
+                  className="w-full"
+                >
+                  {campaign.requireApplication && !isEnded && (
+                    <Lock className="h-4 w-4" />
+                  )}
+                  {ctaLabel}
+                </Button>
+              </DisabledTooltip>
             </div>
           </motion.div>
         </>

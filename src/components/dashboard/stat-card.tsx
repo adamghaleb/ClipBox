@@ -55,7 +55,7 @@ export function StatCard({
             <div className="relative">
               <button
                 type="button"
-                className="inline-flex items-center justify-center w-4 h-4 rounded-full bg-brand/5 text-text-muted hover:text-brand hover:bg-brand/10 transition-colors cursor-help"
+                className="inline-flex items-center justify-center min-w-11 min-h-11 -m-3.5 rounded-full bg-brand/5 text-text-muted hover:text-brand hover:bg-brand/10 transition-colors cursor-help"
                 onMouseEnter={() => setShowTooltip(true)}
                 onMouseLeave={() => setShowTooltip(false)}
                 onFocus={() => setShowTooltip(true)}

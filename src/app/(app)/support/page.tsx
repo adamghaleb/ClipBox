@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import type { BadgeVariant, StatusType } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useProtectedRoute } from "@/hooks/use-protected-route";
 import { useDB } from "@/lib/supabase/db";
@@ -22,12 +23,12 @@ const supportCategories = [
 
 const statusBadgeMap: Record<
   TicketStatus,
-  { label: string; variant: "green" | "amber" | "blue" | "gray" }
+  { label: string; variant: BadgeVariant; status: StatusType }
 > = {
-  OPEN: { label: "Open", variant: "blue" },
-  IN_PROGRESS: { label: "In Progress", variant: "amber" },
-  RESOLVED: { label: "Resolved", variant: "green" },
-  CLOSED: { label: "Closed", variant: "gray" },
+  OPEN: { label: "Open", variant: "blue", status: "active" },
+  IN_PROGRESS: { label: "In Progress", variant: "amber", status: "pending" },
+  RESOLVED: { label: "Resolved", variant: "green", status: "approved" },
+  CLOSED: { label: "Closed", variant: "gray", status: "ended" },
 };
 
 export default function SupportPage() {
@@ -256,7 +257,9 @@ export default function SupportPage() {
                           <h3 className="text-sm font-medium text-text-primary">
                             {ticket.subject}
                           </h3>
-                          <Badge variant={badge.variant}>{badge.label}</Badge>
+                          <Badge variant={badge.variant} status={badge.status}>
+                            {badge.label}
+                          </Badge>
                           <svg
                             width="12"
                             height="12"

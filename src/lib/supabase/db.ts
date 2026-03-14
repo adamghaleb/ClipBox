@@ -277,6 +277,16 @@ export type ProfileUpdatePayload = Partial<
   >
 >;
 
+export type LeaderboardEntry = {
+  id: string;
+  username: string;
+  avatarUrl?: string;
+  xp: number;
+  rank: string;
+  position: number;
+  value: number;
+};
+
 // ─── Row → Entity mappers ─────────────────────────────────
 
 function profileToUser(row: Record<string, unknown>): User {
@@ -697,6 +707,15 @@ type DBState = {
   fetchReferralStats: (
     userId: string,
   ) => Promise<{ referralCount: number; referralEarnings: number }>;
+
+  // Gamification (#27, #28)
+  awardXp: (userId: string, amount: number) => Promise<void>;
+  updateStreak: (userId: string) => Promise<void>;
+  checkAndAwardBadges: (userId: string) => Promise<void>;
+  fetchLeaderboard: (
+    period: "weekly" | "monthly" | "all_time",
+    sortBy: "views" | "earnings" | "xp",
+  ) => Promise<LeaderboardEntry[]>;
 };
 
 // ─── Helper ───────────────────────────────────────────────
@@ -2742,6 +2761,224 @@ export const useDB = create<DBState>((set, get) => ({
     } catch (err) {
       logError("fetchAuditLogs", err);
       toast("error", "Failed to load audit logs.");
+    }
+  },
+
+  // ── Gamification ──
+  awardXp: async (userId, amount) => {
+    const user =
+      get().currentUser?.id === userId
+        ? get().currentUser
+        : get().users.find((u) => u.id === userId);
+    if (!user) return;
+
+    const newXp = user.xp + amount;
+    const newRank = calculateRank(newXp);
+
+    const updated = { ...user, xp: newXp, rank: newRank };
+    set((s) => ({
+      currentUser:
+        s.currentUser?.id === userId
+          ? { ...s.currentUser, ...updated }
+          : s.currentUser,
+      users: s.users.map((u) => (u.id === userId ? { ...u, ...updated } : u)),
+    }));
+
+    const supabase = getClient();
+    try {
+      await withSupabaseRetry(async () =>
+        supabase
+          .from("profiles")
+          .update({ xp: newXp, rank: newRank })
+          .eq("id", userId),
+      );
+    } catch (err) {
+      set((s) => ({
+        currentUser:
+          s.currentUser?.id === userId
+            ? { ...s.currentUser, ...user }
+            : s.currentUser,
+        users: s.users.map((u) => (u.id === userId ? user : u)),
+      }));
+      logError("awardXp", err);
+    }
+  },
+
+  updateStreak: async (userId) => {
+    const user =
+      get().currentUser?.id === userId
+        ? get().currentUser
+        : get().users.find((u) => u.id === userId);
+    if (!user) return;
+
+    const { streak: newStreak, isNewDay } = calculateStreak(
+      user.streak,
+      user.lastSubmissionDate,
+    );
+
+    if (!isNewDay) return;
+
+    const todayStr = new Date().toISOString().split("T")[0];
+    const updated = {
+      ...user,
+      streak: newStreak,
+      lastSubmissionDate: todayStr,
+    };
+
+    set((s) => ({
+      currentUser:
+        s.currentUser?.id === userId
+          ? { ...s.currentUser, ...updated }
+          : s.currentUser,
+      users: s.users.map((u) => (u.id === userId ? { ...u, ...updated } : u)),
+    }));
+
+    const supabase = getClient();
+    try {
+      await withSupabaseRetry(async () =>
+        supabase
+          .from("profiles")
+          .update({
+            streak: newStreak,
+            last_submission_date: todayStr,
+          })
+          .eq("id", userId),
+      );
+    } catch (err) {
+      set((s) => ({
+        currentUser:
+          s.currentUser?.id === userId
+            ? { ...s.currentUser, ...user }
+            : s.currentUser,
+        users: s.users.map((u) => (u.id === userId ? user : u)),
+      }));
+      logError("updateStreak", err);
+    }
+  },
+
+  checkAndAwardBadges: async (userId) => {
+    const user =
+      get().currentUser?.id === userId
+        ? get().currentUser
+        : get().users.find((u) => u.id === userId);
+    if (!user) return;
+
+    const userSubmissions = get().submissions.filter(
+      (s) => s.userId === userId,
+    );
+    const totalViews = userSubmissions.reduce((sum, s) => sum + s.views, 0);
+
+    const eligible = checkBadgeEligibility({
+      totalSubmissions: user.totalSubmissions,
+      approvedSubmissions: user.approvedSubmissions,
+      totalViews,
+      streak: user.streak,
+      lifetimeEarnings: user.lifetimeEarnings,
+    });
+
+    const currentBadges = new Set(user.badges);
+    const newBadges = eligible.filter((b: BadgeId) => !currentBadges.has(b));
+    if (newBadges.length === 0) return;
+
+    const allBadges = [...user.badges, ...newBadges];
+
+    set((s) => ({
+      currentUser:
+        s.currentUser?.id === userId
+          ? { ...s.currentUser, badges: allBadges }
+          : s.currentUser,
+      users: s.users.map((u) =>
+        u.id === userId ? { ...u, badges: allBadges } : u,
+      ),
+    }));
+
+    const supabase = getClient();
+    try {
+      await withSupabaseRetry(async () =>
+        supabase
+          .from("profiles")
+          .update({ badges: allBadges })
+          .eq("id", userId),
+      );
+
+      if (newBadges.length > 0) {
+        toast(
+          "success",
+          `Badge${newBadges.length > 1 ? "s" : ""} earned: ${newBadges.join(", ")}`,
+        );
+      }
+    } catch (err) {
+      set((s) => ({
+        currentUser:
+          s.currentUser?.id === userId
+            ? { ...s.currentUser, badges: user.badges }
+            : s.currentUser,
+        users: s.users.map((u) =>
+          u.id === userId ? { ...u, badges: user.badges } : u,
+        ),
+      }));
+      logError("checkAndAwardBadges", err);
+    }
+  },
+
+  // ── Leaderboard ──
+  fetchLeaderboard: async (period, sortBy) => {
+    const supabase = getClient();
+
+    const columnMap: Record<string, string> = {
+      views: "total_views",
+      earnings: "lifetime_earnings",
+      xp: "xp",
+    };
+    const orderColumn = columnMap[sortBy] || "xp";
+
+    try {
+      let query = supabase
+        .from("profiles")
+        .select(
+          "id, username, avatar_url, xp, rank, lifetime_earnings, total_views, join_date",
+        )
+        .eq("status", "active")
+        .order(orderColumn, { ascending: false })
+        .limit(100);
+
+      if (period === "weekly") {
+        const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000)
+          .toISOString()
+          .split("T")[0];
+        query = query.gte("last_submission_date", weekAgo);
+      } else if (period === "monthly") {
+        const monthAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000)
+          .toISOString()
+          .split("T")[0];
+        query = query.gte("last_submission_date", monthAgo);
+      }
+
+      const result = await withSupabaseRetry(async () => query);
+      const rows = (Array.isArray(result) ? result : []) as Record<
+        string,
+        unknown
+      >[];
+
+      const valueKey =
+        sortBy === "views"
+          ? "total_views"
+          : sortBy === "earnings"
+            ? "lifetime_earnings"
+            : "xp";
+
+      return rows.map((row, idx) => ({
+        id: row.id as string,
+        username: row.username as string,
+        avatarUrl: (row.avatar_url as string) || undefined,
+        xp: Number(row.xp) || 0,
+        value: Number(row[valueKey]) || 0,
+        rank: (row.rank as string) || "Rookie",
+        position: idx + 1,
+      }));
+    } catch (err) {
+      logError("fetchLeaderboard", err);
+      return [];
     }
   },
 }));

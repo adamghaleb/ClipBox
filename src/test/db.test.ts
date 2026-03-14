@@ -78,8 +78,16 @@ function makeUser(overrides: Partial<User> = {}): User {
     joinDate: "2024-01-01",
     status: "active",
     flags: 0,
+    verifiedGamer: false,
+    referralCode: "TEST-REF",
+    referralCount: 0,
+    referralEarnings: 0,
+    xp: 0,
+    rank: "Rookie",
+    badges: [],
+    streak: 0,
     ...overrides,
-  };
+  } as User;
 }
 
 function makeCampaign(overrides: Partial<Campaign> = {}): Campaign {
@@ -118,7 +126,7 @@ function makeCampaign(overrides: Partial<Campaign> = {}): Campaign {
     endDate: "2024-12-31",
     createdAt: "2024-01-01",
     ...overrides,
-  };
+  } as Campaign;
 }
 
 function makeSubmission(overrides: Partial<Submission> = {}): Submission {
@@ -135,7 +143,7 @@ function makeSubmission(overrides: Partial<Submission> = {}): Submission {
     estimatedEarnings: 0,
     submittedAt: "2024-06-01T00:00:00Z",
     ...overrides,
-  };
+  } as Submission;
 }
 
 function makeMember(overrides: Partial<CampaignMember> = {}): CampaignMember {
@@ -145,7 +153,7 @@ function makeMember(overrides: Partial<CampaignMember> = {}): CampaignMember {
     joinedAt: "2024-06-01T00:00:00Z",
     status: "active",
     ...overrides,
-  };
+  } as CampaignMember;
 }
 
 function makePayout(overrides: Partial<Payout> = {}): Payout {
@@ -157,7 +165,7 @@ function makePayout(overrides: Partial<Payout> = {}): Payout {
     status: "completed",
     createdAt: "2024-06-15T00:00:00Z",
     ...overrides,
-  };
+  } as Payout;
 }
 
 function makeTicket(overrides: Partial<SupportTicket> = {}): SupportTicket {
@@ -178,7 +186,7 @@ function makeTicket(overrides: Partial<SupportTicket> = {}): SupportTicket {
     ],
     createdAt: "2024-06-01",
     ...overrides,
-  };
+  } as SupportTicket;
 }
 
 // ── Reset store between tests ────────────────────────────────────

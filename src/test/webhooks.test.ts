@@ -119,8 +119,8 @@ describe("handlePaymentIntentSucceeded", () => {
     await handlePaymentIntentSucceeded(event);
 
     expect(consoleSpy).toHaveBeenCalledWith(
-      "payment_intent.succeeded: missing campaignId in metadata",
-      "pi_no_meta",
+      "[handlePaymentIntentSucceeded]",
+      "missing campaignId in metadata for pi_no_meta",
     );
     // Should NOT have called from() since we returned early
     expect(mockFrom).not.toHaveBeenCalled();
@@ -177,8 +177,8 @@ describe("handlePayoutPaid", () => {
     await handlePayoutPaid(event);
 
     expect(consoleSpy).toHaveBeenCalledWith(
-      "payout.paid: missing userId or payoutId in metadata",
-      "po_no_user",
+      "[handlePayoutPaid]",
+      "missing userId or payoutId in metadata for po_no_user",
     );
     expect(mockFrom).not.toHaveBeenCalled();
 
@@ -196,8 +196,8 @@ describe("handlePayoutPaid", () => {
     await handlePayoutPaid(event);
 
     expect(consoleSpy).toHaveBeenCalledWith(
-      "payout.paid: missing userId or payoutId in metadata",
-      "po_no_payout",
+      "[handlePayoutPaid]",
+      "missing userId or payoutId in metadata for po_no_payout",
     );
     expect(mockFrom).not.toHaveBeenCalled();
 
