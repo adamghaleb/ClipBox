@@ -1,13 +1,20 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
+import { AnimatePresence, motion } from "framer-motion";
 import { useDB } from "@/lib/supabase/db";
 import { cn } from "@/lib/utils";
 import { CampaignCard } from "@/components/campaigns/campaign-card";
 import { CampaignDetailDrawer } from "@/components/campaigns/campaign-detail-drawer";
+import { Badge } from "@/components/ui/badge";
 import type { Campaign, SocialPlatform } from "@/lib/supabase/db";
 import type { Campaign as CampaignView } from "@/types";
-import { Search, SlidersHorizontal, ChevronDown } from "lucide-react";
+import {
+  Search,
+  SlidersHorizontal,
+  ChevronDown,
+  X as XIcon,
+} from "lucide-react";
 import { usePagination } from "@/hooks/use-pagination";
 import { PaginationControls } from "@/components/ui/pagination-controls";
 
@@ -137,6 +144,7 @@ const GAME_CATEGORIES = [
 export default function CampaignsPage() {
   // Store data
   const campaigns = useDB((s) => s.campaigns);
+  const currentUser = useDB((s) => s.currentUser);
 
   // Filter state
   const [search, setSearch] = useState("");
@@ -148,11 +156,28 @@ export default function CampaignsPage() {
   const [selectedStatuses, setSelectedStatuses] = useState<string[]>([]);
   const [sortBy, setSortBy] = useState<SortOption>("newest");
 
+  // Progressive disclosure state
+  const [showAdvanced, setShowAdvanced] = useState(false);
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
+
   // Drawer state
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [selectedCampaign, setSelectedCampaign] = useState<Campaign | null>(
     null,
   );
+
+  // Pre-populate filters from creator's onboarding preferences
+  useEffect(() => {
+    if (!currentUser) return;
+
+    // Map verified platforms to filter platforms
+    if (
+      currentUser.verifiedPlatforms &&
+      currentUser.verifiedPlatforms.length > 0
+    ) {
+      setSelectedPlatforms(currentUser.verifiedPlatforms);
+    }
+  }, [currentUser]);
 
   // Toggle helpers
   function togglePlatform(p: SocialPlatform) {
@@ -252,11 +277,11 @@ export default function CampaignsPage() {
 
   const pagination = usePagination(filteredCampaigns, 12);
 
-  const hasFilters =
-    selectedPlatforms.length > 0 ||
-    selectedTypes.length > 0 ||
-    selectedCategories.length > 0 ||
-    selectedStatuses.length > 0;
+  // Count of active advanced filters
+  const advancedFilterCount =
+    selectedTypes.length + selectedCategories.length + selectedStatuses.length;
+
+  const hasAnyFilters = selectedPlatforms.length > 0 || advancedFilterCount > 0;
 
   function clearFilters() {
     setSelectedPlatforms([]);
@@ -271,6 +296,50 @@ export default function CampaignsPage() {
     setDrawerOpen(true);
   }
 
+  // Advanced filters content (shared between desktop and mobile)
+  const advancedFiltersContent = (
+    <div className="space-y-3">
+      {/* Type pills */}
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="mr-1 text-xs font-medium text-text-muted">Type</span>
+        {CAMPAIGN_TYPES.map((t) => (
+          <FilterPill
+            key={t.value}
+            label={t.label}
+            selected={selectedTypes.includes(t.value)}
+            onClick={() => toggleType(t.value)}
+          />
+        ))}
+      </div>
+
+      {/* Category pills */}
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="mr-1 text-xs font-medium text-text-muted">Game</span>
+        {GAME_CATEGORIES.map((c) => (
+          <FilterPill
+            key={c.value}
+            label={c.label}
+            selected={selectedCategories.includes(c.value)}
+            onClick={() => toggleCategory(c.value)}
+          />
+        ))}
+      </div>
+
+      {/* Status pills */}
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="mr-1 text-xs font-medium text-text-muted">Status</span>
+        {STATUS_OPTIONS.map((s) => (
+          <FilterPill
+            key={s.value}
+            label={s.label}
+            selected={selectedStatuses.includes(s.value)}
+            onClick={() => toggleStatus(s.value)}
+          />
+        ))}
+      </div>
+    </div>
+  );
+
   return (
     <>
       <div className="mx-auto w-full max-w-7xl px-4 py-6 lg:px-8">
@@ -284,22 +353,23 @@ export default function CampaignsPage() {
           </p>
         </div>
 
-        {/* Search bar */}
-        <div className="mb-5">
-          <div className="relative max-w-lg">
-            <Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-text-muted" />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search by campaign name or brand..."
-              className="h-10 w-full rounded-xl border border-border bg-bg-elevated pl-10 pr-4 text-sm text-text-primary placeholder:text-text-muted outline-none transition-colors focus:border-brand/50 focus:ring-1 focus:ring-brand/20"
-            />
+        {/* ── Primary Filters (always visible) ─────────────────── */}
+        <div className="mb-4 space-y-4">
+          {/* Search bar + Sort */}
+          <div className="flex items-center gap-3">
+            <div className="relative flex-1 max-w-lg">
+              <Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-text-muted" />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search by campaign name or brand..."
+                className="h-10 w-full rounded-xl border border-border bg-bg-elevated pl-10 pr-4 text-sm text-text-primary placeholder:text-text-muted outline-none transition-colors focus:border-brand/50 focus:ring-1 focus:ring-brand/20"
+              />
+            </div>
+            <SortDropdown value={sortBy} onChange={setSortBy} />
           </div>
-        </div>
 
-        {/* Filter bar */}
-        <div className="mb-6 space-y-3">
           {/* Platform pills */}
           <div className="flex flex-wrap items-center gap-2">
             <span className="mr-1 text-xs font-medium text-text-muted">
@@ -314,63 +384,81 @@ export default function CampaignsPage() {
               />
             ))}
           </div>
-
-          {/* Type pills */}
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="mr-1 text-xs font-medium text-text-muted">
-              Type
-            </span>
-            {CAMPAIGN_TYPES.map((t) => (
-              <FilterPill
-                key={t.value}
-                label={t.label}
-                selected={selectedTypes.includes(t.value)}
-                onClick={() => toggleType(t.value)}
-              />
-            ))}
-          </div>
-
-          {/* Category pills */}
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="mr-1 text-xs font-medium text-text-muted">
-              Game
-            </span>
-            {GAME_CATEGORIES.map((c) => (
-              <FilterPill
-                key={c.value}
-                label={c.label}
-                selected={selectedCategories.includes(c.value)}
-                onClick={() => toggleCategory(c.value)}
-              />
-            ))}
-          </div>
-
-          {/* Status + Sort row */}
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="mr-1 text-xs font-medium text-text-muted">
-                Status
-              </span>
-              {STATUS_OPTIONS.map((s) => (
-                <FilterPill
-                  key={s.value}
-                  label={s.label}
-                  selected={selectedStatuses.includes(s.value)}
-                  onClick={() => toggleStatus(s.value)}
-                />
-              ))}
-              {hasFilters && (
-                <button
-                  onClick={clearFilters}
-                  className="ml-2 text-xs font-medium text-brand transition-colors hover:text-brand-light"
-                >
-                  Clear all
-                </button>
-              )}
-            </div>
-            <SortDropdown value={sortBy} onChange={setSortBy} />
-          </div>
         </div>
+
+        {/* ── More Filters Toggle + Clear All ──────────────────── */}
+        <div className="mb-4 flex items-center gap-3">
+          {/* Desktop: More Filters toggle */}
+          <button
+            onClick={() => setShowAdvanced(!showAdvanced)}
+            className={cn(
+              "hidden sm:inline-flex items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-medium transition-all duration-200",
+              showAdvanced
+                ? "border-brand bg-brand/10 text-brand"
+                : "border-border bg-bg-elevated text-text-secondary hover:bg-bg-card-hover hover:text-text-primary",
+            )}
+          >
+            <SlidersHorizontal className="h-3.5 w-3.5" />
+            More Filters
+            {advancedFilterCount > 0 && (
+              <Badge variant="blue" className="ml-1 text-[10px] px-1.5 py-0">
+                {advancedFilterCount}
+              </Badge>
+            )}
+            <ChevronDown
+              className={cn(
+                "h-3.5 w-3.5 transition-transform duration-200",
+                showAdvanced && "rotate-180",
+              )}
+            />
+          </button>
+
+          {/* Mobile: More Filters bottom sheet trigger */}
+          <button
+            onClick={() => setMobileFiltersOpen(true)}
+            className={cn(
+              "sm:hidden inline-flex items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-medium transition-all duration-200",
+              advancedFilterCount > 0
+                ? "border-brand bg-brand/10 text-brand"
+                : "border-border bg-bg-elevated text-text-secondary",
+            )}
+          >
+            <SlidersHorizontal className="h-3.5 w-3.5" />
+            More Filters
+            {advancedFilterCount > 0 && (
+              <Badge variant="blue" className="ml-1 text-[10px] px-1.5 py-0">
+                {advancedFilterCount}
+              </Badge>
+            )}
+          </button>
+
+          {/* Clear all — only shown when filters are active */}
+          {hasAnyFilters && (
+            <button
+              onClick={clearFilters}
+              className="text-xs font-medium text-brand transition-colors hover:text-brand-light"
+            >
+              Clear all
+            </button>
+          )}
+        </div>
+
+        {/* ── Desktop: Advanced Filters (expandable) ───────────── */}
+        <AnimatePresence initial={false}>
+          {showAdvanced && (
+            <motion.div
+              initial={{ height: 0, opacity: 0 }}
+              animate={{ height: "auto", opacity: 1 }}
+              exit={{ height: 0, opacity: 0 }}
+              transition={{ duration: 0.2, ease: "easeInOut" }}
+              className="hidden sm:block overflow-hidden mb-6"
+            >
+              <div className="rounded-xl border border-border bg-bg-card p-4">
+                {advancedFiltersContent}
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
 
         {/* Results count */}
         <div className="mb-4">
@@ -402,7 +490,7 @@ export default function CampaignsPage() {
             <p className="mt-1 text-xs text-text-secondary">
               Try adjusting your filters or search query.
             </p>
-            {hasFilters && (
+            {hasAnyFilters && (
               <button
                 onClick={clearFilters}
                 className="mt-3 text-sm font-medium text-brand transition-colors hover:text-brand-light"
@@ -428,6 +516,60 @@ export default function CampaignsPage() {
           </div>
         )}
       </div>
+
+      {/* ── Mobile: Bottom Sheet for Advanced Filters ───────────── */}
+      <AnimatePresence>
+        {mobileFiltersOpen && (
+          <>
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="fixed inset-0 z-50 bg-black/50 sm:hidden"
+              onClick={() => setMobileFiltersOpen(false)}
+            />
+            <motion.div
+              initial={{ y: "100%" }}
+              animate={{ y: 0 }}
+              exit={{ y: "100%" }}
+              transition={{ type: "spring", damping: 30, stiffness: 300 }}
+              className="fixed inset-x-0 bottom-0 z-50 rounded-t-2xl border-t border-border bg-bg-surface p-5 pb-8 sm:hidden"
+            >
+              <div className="flex items-center justify-between mb-4">
+                <h3 className="text-sm font-semibold text-text-primary">
+                  More Filters
+                </h3>
+                <button
+                  onClick={() => setMobileFiltersOpen(false)}
+                  className="rounded-lg p-1.5 text-text-muted hover:bg-bg-elevated"
+                >
+                  <XIcon className="h-5 w-5" />
+                </button>
+              </div>
+              {advancedFiltersContent}
+              <div className="mt-5 flex gap-3">
+                {hasAnyFilters && (
+                  <button
+                    onClick={() => {
+                      clearFilters();
+                      setMobileFiltersOpen(false);
+                    }}
+                    className="flex-1 rounded-xl border border-border py-2.5 text-xs font-medium text-text-secondary"
+                  >
+                    Clear All
+                  </button>
+                )}
+                <button
+                  onClick={() => setMobileFiltersOpen(false)}
+                  className="flex-1 rounded-xl bg-brand py-2.5 text-xs font-semibold text-white"
+                >
+                  Apply Filters
+                </button>
+              </div>
+            </motion.div>
+          </>
+        )}
+      </AnimatePresence>
 
       {/* Campaign Detail Drawer */}
       <CampaignDetailDrawer

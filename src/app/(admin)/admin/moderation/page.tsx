@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback } from "react";
 import { useDB } from "@/lib/supabase/db";
+import { useRealtimeSubmissions } from "@/hooks/use-realtime";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -24,6 +25,9 @@ const rejectionReasons = [
 ];
 
 export default function ModerationPage() {
+  // Subscribe to realtime submission changes (no campaign filter = all submissions)
+  useRealtimeSubmissions();
+
   const getAllPendingSubmissions = useDB((s) => s.getAllPendingSubmissions);
   const getAllFlaggedSubmissions = useDB((s) => s.getAllFlaggedSubmissions);
   const approveSubmission = useDB((s) => s.approveSubmission);

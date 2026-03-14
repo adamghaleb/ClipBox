@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import type { Campaign, TopClip } from "@/types";
 import { cn, formatCurrency, formatNumber, formatCountdown } from "@/lib/utils";
@@ -32,6 +33,16 @@ import {
   Lock,
   FileText,
 } from "lucide-react";
+
+// ─── Tab Types ────────────────────────────────────────────────────────────────
+
+type DrawerTab = "overview" | "requirements" | "resources";
+
+const TAB_LABELS: Record<DrawerTab, string> = {
+  overview: "Overview",
+  requirements: "Requirements",
+  resources: "Resources",
+};
 
 // ─── Top Clip Card ─────────────────────────────────────────────────────────────
 
@@ -71,6 +82,35 @@ function TopClipCard({ clip }: { clip: TopClip }) {
   );
 }
 
+// ─── Tab Bar ──────────────────────────────────────────────────────────────────
+
+function DrawerTabBar({
+  active,
+  onChange,
+}: {
+  active: DrawerTab;
+  onChange: (tab: DrawerTab) => void;
+}) {
+  return (
+    <div className="flex border-b border-border">
+      {(Object.keys(TAB_LABELS) as DrawerTab[]).map((tab) => (
+        <button
+          key={tab}
+          onClick={() => onChange(tab)}
+          className={cn(
+            "flex-1 py-3 text-xs font-semibold uppercase tracking-wider transition-colors",
+            active === tab
+              ? "border-b-2 border-brand text-brand"
+              : "text-text-muted hover:text-text-primary",
+          )}
+        >
+          {TAB_LABELS[tab]}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 // ─── Main Drawer Component ─────────────────────────────────────────────────────
 
 export function CampaignDetailDrawer({
@@ -84,6 +124,8 @@ export function CampaignDetailDrawer({
   open: boolean;
   onClose: () => void;
 }) {
+  const [activeTab, setActiveTab] = useState<DrawerTab>("overview");
+
   if (!campaign) return null;
 
   const typeBadge = getCampaignTypeBadge(campaign.type);
@@ -142,7 +184,7 @@ export function CampaignDetailDrawer({
 
             {/* Scrollable content */}
             <div className="flex-1 overflow-y-auto">
-              {/* ── Header Block ──────────────────────────────────────── */}
+              {/* ── Header Block (always visible) ───────────────────── */}
               <div className="border-b border-border p-6">
                 {/* Brand row */}
                 <div className="mb-3 flex items-center gap-3">
@@ -201,26 +243,6 @@ export function CampaignDetailDrawer({
                   </div>
                 </div>
 
-                {/* Meta info row */}
-                <div className="mb-4 flex flex-wrap items-center gap-4 text-xs text-text-secondary">
-                  {campaign.language && (
-                    <span className="flex items-center gap-1.5">
-                      <Globe className="h-3.5 w-3.5 text-text-muted" />
-                      {campaign.language.toUpperCase()}
-                    </span>
-                  )}
-                  <span className="flex items-center gap-1.5">
-                    <DollarSign className="h-3.5 w-3.5 text-text-muted" />
-                    CPM
-                  </span>
-                  {campaign.requireApplication && (
-                    <span className="flex items-center gap-1.5 text-status-amber">
-                      <Lock className="h-3.5 w-3.5" />
-                      Application Required
-                    </span>
-                  )}
-                </div>
-
                 {/* Platforms */}
                 <div className="mb-4">
                   <PlatformIconRow platforms={campaign.platforms} />
@@ -252,236 +274,293 @@ export function CampaignDetailDrawer({
                 </div>
               </div>
 
-              {/* ── Details Section ───────────────────────────────────── */}
-              <div className="border-b border-border p-6">
-                <SectionHeading variant="drawer" icon={FileText}>
-                  Details
-                </SectionHeading>
-                <p className="text-sm leading-relaxed text-text-secondary">
-                  {campaign.description}
-                </p>
-              </div>
+              {/* ── Tab Bar ─────────────────────────────────────────── */}
+              <DrawerTabBar active={activeTab} onChange={setActiveTab} />
 
-              {/* ── Idea Starters ─────────────────────────────────────── */}
-              {campaign.ideaStarters.length > 0 && (
-                <div className="border-b border-border p-6">
-                  <SectionHeading variant="drawer" icon={Lightbulb}>
-                    Idea Starters
-                  </SectionHeading>
-                  <ul className="flex flex-col gap-2">
-                    {campaign.ideaStarters.map((idea, i) => (
-                      <li
-                        key={i}
-                        className="flex items-start gap-2 text-sm text-text-secondary"
-                      >
-                        <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-brand" />
-                        {idea}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
+              {/* ── Tab Content ─────────────────────────────────────── */}
 
-              {/* ── Top Performing Clips ──────────────────────────────── */}
-              {topClips.length > 0 && (
-                <div className="border-b border-border p-6">
-                  <SectionHeading variant="drawer" icon={Trophy}>
-                    Top Performing Clips
-                  </SectionHeading>
-                  <div className="flex flex-col gap-2">
-                    {topClips.map((clip) => (
-                      <TopClipCard key={clip.id} clip={clip} />
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* ── Bonus Prize Block ─────────────────────────────────── */}
-              {campaign.bonusPrizeAmount && campaign.bonusPrizeDesc && (
-                <div className="border-b border-border p-6">
-                  <div className="rounded-xl border border-status-amber/30 bg-status-amber-bg p-4">
-                    <div className="mb-2 flex items-center gap-2">
-                      <Trophy className="h-5 w-5 text-status-amber" />
-                      <h3 className="text-sm font-bold text-status-amber">
-                        Bonus Prize: {formatCurrency(campaign.bonusPrizeAmount)}
-                      </h3>
-                    </div>
+              {/* Overview Tab */}
+              {activeTab === "overview" && (
+                <>
+                  {/* Details */}
+                  <div className="border-b border-border p-6">
+                    <SectionHeading variant="drawer" icon={FileText}>
+                      Details
+                    </SectionHeading>
                     <p className="text-sm leading-relaxed text-text-secondary">
-                      {campaign.bonusPrizeDesc}
+                      {campaign.description}
                     </p>
                   </div>
-                </div>
-              )}
 
-              {/* ── Reminders ─────────────────────────────────────────── */}
-              {campaign.requirements.length > 0 && (
-                <div className="border-b border-border p-6">
-                  <SectionHeading variant="drawer" icon={AlertCircle}>
-                    Reminders
-                  </SectionHeading>
-                  <ul className="flex flex-col gap-2">
-                    {campaign.requirements.map((req, i) => (
-                      <li
-                        key={i}
-                        className="flex items-start gap-2 text-sm text-text-secondary"
-                      >
-                        <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-status-amber" />
-                        {req}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-
-              {/* ── What to Include ───────────────────────────────────── */}
-              <div className="border-b border-border p-6">
-                <SectionHeading variant="drawer" icon={Hash}>
-                  What to Include
-                </SectionHeading>
-
-                {/* Required hashtags */}
-                {campaign.requiredHashtags.length > 0 && (
-                  <div className="mb-4">
-                    <p className="mb-2 text-xs font-medium text-text-muted">
-                      Required Hashtags
-                    </p>
-                    <div className="flex flex-wrap gap-2">
-                      {campaign.requiredHashtags.map((tag) => (
-                        <span
-                          key={tag}
-                          className="inline-flex items-center rounded-full bg-brand/10 px-3 py-1 text-xs font-medium text-brand"
-                        >
-                          {tag}
-                        </span>
-                      ))}
+                  {/* Idea Starters */}
+                  {campaign.ideaStarters.length > 0 && (
+                    <div className="border-b border-border p-6">
+                      <SectionHeading variant="drawer" icon={Lightbulb}>
+                        Idea Starters
+                      </SectionHeading>
+                      <ul className="flex flex-col gap-2">
+                        {campaign.ideaStarters.map((idea, i) => (
+                          <li
+                            key={i}
+                            className="flex items-start gap-2 text-sm text-text-secondary"
+                          >
+                            <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-brand" />
+                            {idea}
+                          </li>
+                        ))}
+                      </ul>
                     </div>
-                  </div>
-                )}
+                  )}
 
-                {/* Min video length */}
-                {campaign.minVideoLength && (
-                  <div className="mb-4">
-                    <p className="mb-1 text-xs font-medium text-text-muted">
-                      Minimum Video Length
-                    </p>
-                    <p className="text-sm text-text-secondary">
-                      {campaign.minVideoLength} seconds
-                    </p>
-                  </div>
-                )}
+                  {/* Top Performing Clips */}
+                  {topClips.length > 0 && (
+                    <div className="border-b border-border p-6">
+                      <SectionHeading variant="drawer" icon={Trophy}>
+                        Top Performing Clips
+                      </SectionHeading>
+                      <div className="flex flex-col gap-2">
+                        {topClips.map((clip) => (
+                          <TopClipCard key={clip.id} clip={clip} />
+                        ))}
+                      </div>
+                    </div>
+                  )}
 
-                {/* Caption instructions */}
-                {campaign.captionInstructions && (
-                  <div>
-                    <p className="mb-1 text-xs font-medium text-text-muted">
-                      Caption Instructions
-                    </p>
-                    <p className="text-sm text-text-secondary">
-                      {campaign.captionInstructions}
-                    </p>
-                  </div>
-                )}
-              </div>
+                  {/* Bonus Prize Block */}
+                  {campaign.bonusPrizeAmount && campaign.bonusPrizeDesc && (
+                    <div className="border-b border-border p-6">
+                      <div className="rounded-xl border border-status-amber/30 bg-status-amber-bg p-4">
+                        <div className="mb-2 flex items-center gap-2">
+                          <Trophy className="h-5 w-5 text-status-amber" />
+                          <h3 className="text-sm font-bold text-status-amber">
+                            Bonus Prize:{" "}
+                            {formatCurrency(campaign.bonusPrizeAmount)}
+                          </h3>
+                        </div>
+                        <p className="text-sm leading-relaxed text-text-secondary">
+                          {campaign.bonusPrizeDesc}
+                        </p>
+                      </div>
+                    </div>
+                  )}
 
-              {/* ── Content to Use ────────────────────────────────────── */}
-              {campaign.contentLinks.length > 0 && (
-                <div className="border-b border-border p-6">
-                  <SectionHeading variant="drawer" icon={Link2}>
-                    Content to Use
-                  </SectionHeading>
-                  <div className="flex flex-col gap-2">
-                    {campaign.contentLinks
-                      .sort((a, b) => a.sortOrder - b.sortOrder)
-                      .map((link) => (
-                        <a
-                          key={link.id}
-                          href={link.url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="flex items-center gap-3 rounded-xl border border-border bg-bg-elevated p-3 transition-colors hover:bg-bg-card-hover"
-                        >
-                          <ContentLinkIcon linkType={link.linkType} />
-                          <div className="flex-1 min-w-0">
-                            <p className="text-sm font-medium text-text-primary truncate">
-                              {link.label}
+                  {/* How It Works */}
+                  <div className="border-b border-border p-6">
+                    <SectionHeading variant="drawer" icon={Play}>
+                      How It Works
+                    </SectionHeading>
+                    <div className="flex flex-col gap-3">
+                      {[
+                        {
+                          step: "1",
+                          title: "Create your clip",
+                          desc: "Use the campaign's content or your own gameplay to create a short-form video that follows the requirements above.",
+                        },
+                        {
+                          step: "2",
+                          title: "Post on your social media",
+                          desc: "Upload the clip to any of the eligible platforms with the required hashtags and captions.",
+                        },
+                        {
+                          step: "3",
+                          title: "Submit the link",
+                          desc: "Paste your video URL into ClipBox. Our system will start tracking views automatically.",
+                        },
+                        {
+                          step: "4",
+                          title: "Get paid per view",
+                          desc: `Earn ${formatCurrency(campaign.cpmRate)} per 1,000 views. Views are tracked in real-time and earnings are calculated daily.`,
+                        },
+                      ].map((item) => (
+                        <div key={item.step} className="flex items-start gap-3">
+                          <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand/10 text-xs font-bold text-brand">
+                            {item.step}
+                          </div>
+                          <div>
+                            <p className="text-sm font-medium text-text-primary">
+                              {item.title}
                             </p>
-                            <p className="text-xs text-text-muted truncate">
-                              {link.linkType}
+                            <p className="mt-0.5 text-xs leading-relaxed text-text-secondary">
+                              {item.desc}
                             </p>
                           </div>
-                          <ExternalLink className="h-4 w-4 shrink-0 text-text-muted" />
-                        </a>
+                        </div>
                       ))}
+                    </div>
                   </div>
-                </div>
+                </>
               )}
 
-              {/* ── How It Works ──────────────────────────────────────── */}
-              <div className="border-b border-border p-6">
-                <SectionHeading variant="drawer" icon={Play}>
-                  How It Works
-                </SectionHeading>
-                <div className="flex flex-col gap-3">
-                  {[
-                    {
-                      step: "1",
-                      title: "Create your clip",
-                      desc: "Use the campaign's content or your own gameplay to create a short-form video that follows the requirements above.",
-                    },
-                    {
-                      step: "2",
-                      title: "Post on your social media",
-                      desc: "Upload the clip to any of the eligible platforms with the required hashtags and captions.",
-                    },
-                    {
-                      step: "3",
-                      title: "Submit the link",
-                      desc: "Paste your video URL into ClipBox. Our system will start tracking views automatically.",
-                    },
-                    {
-                      step: "4",
-                      title: "Get paid per view",
-                      desc: `Earn ${formatCurrency(campaign.cpmRate)} per 1,000 views. Views are tracked in real-time and earnings are calculated daily.`,
-                    },
-                  ].map((item) => (
-                    <div key={item.step} className="flex items-start gap-3">
-                      <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand/10 text-xs font-bold text-brand">
-                        {item.step}
-                      </div>
-                      <div>
-                        <p className="text-sm font-medium text-text-primary">
-                          {item.title}
-                        </p>
-                        <p className="mt-0.5 text-xs leading-relaxed text-text-secondary">
-                          {item.desc}
-                        </p>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              {/* ── FAQ Accordion ─────────────────────────────────────── */}
-              {campaign.faqItems.length > 0 && (
-                <div className="border-b border-border p-6">
-                  <SectionHeading variant="drawer" icon={HelpCircle}>
-                    FAQ
-                  </SectionHeading>
-                  <div className="rounded-xl border border-border bg-bg-elevated p-1">
-                    <div className="px-3">
-                      {campaign.faqItems
-                        .sort((a, b) => a.sortOrder - b.sortOrder)
-                        .map((faq) => (
-                          <FaqAccordionItem
-                            key={faq.id}
-                            variant="drawer"
-                            question={faq.question}
-                            answer={faq.answer}
-                          />
+              {/* Requirements Tab */}
+              {activeTab === "requirements" && (
+                <>
+                  {/* Reminders */}
+                  {campaign.requirements.length > 0 && (
+                    <div className="border-b border-border p-6">
+                      <SectionHeading variant="drawer" icon={AlertCircle}>
+                        Reminders
+                      </SectionHeading>
+                      <ul className="flex flex-col gap-2">
+                        {campaign.requirements.map((req, i) => (
+                          <li
+                            key={i}
+                            className="flex items-start gap-2 text-sm text-text-secondary"
+                          >
+                            <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-status-amber" />
+                            {req}
+                          </li>
                         ))}
+                      </ul>
+                    </div>
+                  )}
+
+                  {/* What to Include */}
+                  <div className="border-b border-border p-6">
+                    <SectionHeading variant="drawer" icon={Hash}>
+                      What to Include
+                    </SectionHeading>
+
+                    {/* Required hashtags */}
+                    {campaign.requiredHashtags.length > 0 && (
+                      <div className="mb-4">
+                        <p className="mb-2 text-xs font-medium text-text-muted">
+                          Required Hashtags
+                        </p>
+                        <div className="flex flex-wrap gap-2">
+                          {campaign.requiredHashtags.map((tag) => (
+                            <span
+                              key={tag}
+                              className="inline-flex items-center rounded-full bg-brand/10 px-3 py-1 text-xs font-medium text-brand"
+                            >
+                              {tag}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Min video length */}
+                    {campaign.minVideoLength && (
+                      <div className="mb-4">
+                        <p className="mb-1 text-xs font-medium text-text-muted">
+                          Minimum Video Length
+                        </p>
+                        <p className="text-sm text-text-secondary">
+                          {campaign.minVideoLength} seconds
+                        </p>
+                      </div>
+                    )}
+
+                    {/* Caption instructions */}
+                    {campaign.captionInstructions && (
+                      <div>
+                        <p className="mb-1 text-xs font-medium text-text-muted">
+                          Caption Instructions
+                        </p>
+                        <p className="text-sm text-text-secondary">
+                          {campaign.captionInstructions}
+                        </p>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Meta info */}
+                  <div className="border-b border-border p-6">
+                    <SectionHeading variant="drawer" icon={Globe}>
+                      Additional Info
+                    </SectionHeading>
+                    <div className="flex flex-wrap items-center gap-4 text-xs text-text-secondary">
+                      {campaign.language && (
+                        <span className="flex items-center gap-1.5">
+                          <Globe className="h-3.5 w-3.5 text-text-muted" />
+                          Language: {campaign.language.toUpperCase()}
+                        </span>
+                      )}
+                      <span className="flex items-center gap-1.5">
+                        <DollarSign className="h-3.5 w-3.5 text-text-muted" />
+                        Payment: CPM
+                      </span>
+                      {campaign.requireApplication && (
+                        <span className="flex items-center gap-1.5 text-status-amber">
+                          <Lock className="h-3.5 w-3.5" />
+                          Application Required
+                        </span>
+                      )}
                     </div>
                   </div>
-                </div>
+                </>
+              )}
+
+              {/* Resources Tab */}
+              {activeTab === "resources" && (
+                <>
+                  {/* Content to Use */}
+                  {campaign.contentLinks.length > 0 && (
+                    <div className="border-b border-border p-6">
+                      <SectionHeading variant="drawer" icon={Link2}>
+                        Content to Use
+                      </SectionHeading>
+                      <div className="flex flex-col gap-2">
+                        {campaign.contentLinks
+                          .sort((a, b) => a.sortOrder - b.sortOrder)
+                          .map((link) => (
+                            <a
+                              key={link.id}
+                              href={link.url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="flex items-center gap-3 rounded-xl border border-border bg-bg-elevated p-3 transition-colors hover:bg-bg-card-hover"
+                            >
+                              <ContentLinkIcon linkType={link.linkType} />
+                              <div className="flex-1 min-w-0">
+                                <p className="text-sm font-medium text-text-primary truncate">
+                                  {link.label}
+                                </p>
+                                <p className="text-xs text-text-muted truncate">
+                                  {link.linkType}
+                                </p>
+                              </div>
+                              <ExternalLink className="h-4 w-4 shrink-0 text-text-muted" />
+                            </a>
+                          ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* FAQ Accordion */}
+                  {campaign.faqItems.length > 0 && (
+                    <div className="border-b border-border p-6">
+                      <SectionHeading variant="drawer" icon={HelpCircle}>
+                        FAQ
+                      </SectionHeading>
+                      <div className="rounded-xl border border-border bg-bg-elevated p-1">
+                        <div className="px-3">
+                          {campaign.faqItems
+                            .sort((a, b) => a.sortOrder - b.sortOrder)
+                            .map((faq) => (
+                              <FaqAccordionItem
+                                key={faq.id}
+                                variant="drawer"
+                                question={faq.question}
+                                answer={faq.answer}
+                              />
+                            ))}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Empty state if no resources */}
+                  {campaign.contentLinks.length === 0 &&
+                    campaign.faqItems.length === 0 && (
+                      <div className="flex flex-col items-center justify-center py-16 text-center">
+                        <Link2 className="h-8 w-8 text-text-muted mb-3" />
+                        <p className="text-sm text-text-muted">
+                          No additional resources for this campaign.
+                        </p>
+                      </div>
+                    )}
+                </>
               )}
 
               {/* Bottom padding for sticky CTA */}

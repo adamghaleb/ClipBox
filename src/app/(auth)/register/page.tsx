@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { createClient } from "@/lib/supabase/client";
 import { OAuthButtons } from "@/components/auth/oauth-buttons";
@@ -13,6 +13,8 @@ type RegistrationRole = "creator" | "brand";
 
 export default function RegisterPage() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const referralCode = searchParams.get("ref") ?? "";
   const [role, setRole] = useState<RegistrationRole>("creator");
   const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
@@ -47,6 +49,11 @@ export default function RegisterPage() {
       metadata.pending_brand = true;
       metadata.company_name = companyName || username;
       if (website) metadata.website = website;
+    }
+
+    // Pass referral code through to the profile creation trigger
+    if (referralCode) {
+      metadata.referral_code_used = referralCode;
     }
 
     const { error: authError } = await supabase.auth.signUp({
@@ -107,6 +114,12 @@ export default function RegisterPage() {
             Brand
           </button>
         </div>
+
+        {referralCode && (
+          <div className="mb-4 rounded-xl border border-status-green/20 bg-status-green-bg px-4 py-3 text-sm text-status-green">
+            Referral code applied! You will receive a $2 bonus after signing up.
+          </div>
+        )}
 
         {role === "brand" && (
           <div className="mb-4 rounded-xl border border-status-amber/20 bg-status-amber-bg px-4 py-3 text-sm text-status-amber">

@@ -10,10 +10,12 @@ import {
   Wallet,
   User,
   HelpCircle,
+  BarChart3,
 } from "lucide-react";
 import {
   DashboardLayout,
   type NavItem,
+  type NavSection,
 } from "@/components/layout/dashboard-layout";
 import { useProtectedRoute } from "@/hooks/use-protected-route";
 import { NotificationBell } from "@/components/layout/notification-bell";
@@ -22,9 +24,33 @@ const navItems: NavItem[] = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { href: "/campaigns", label: "Campaigns", icon: Megaphone },
   { href: "/submissions", label: "My Submissions", icon: FileVideo },
+  { href: "/analytics", label: "Analytics", icon: BarChart3 },
   { href: "/payouts", label: "Payouts", icon: Wallet },
   { href: "/profile", label: "Profile", icon: User },
   { href: "/support", label: "Support", icon: HelpCircle },
+];
+
+const navSections: NavSection[] = [
+  {
+    label: "My Work",
+    items: [
+      { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
+      { href: "/campaigns", label: "Campaigns", icon: Megaphone },
+      { href: "/submissions", label: "My Submissions", icon: FileVideo },
+      { href: "/analytics", label: "Analytics", icon: BarChart3 },
+    ],
+  },
+  {
+    label: "Money",
+    items: [{ href: "/payouts", label: "Payouts", icon: Wallet }],
+  },
+  {
+    label: "Account",
+    items: [
+      { href: "/profile", label: "Profile", icon: User },
+      { href: "/support", label: "Support", icon: HelpCircle },
+    ],
+  },
 ];
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
@@ -46,6 +72,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
     <DashboardLayout
       navItems={navItems}
+      navSections={navSections}
       homeHref="/dashboard"
       fullScreenPaths={["/onboarding"]}
       headerLeft={

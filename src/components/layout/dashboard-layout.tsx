@@ -17,9 +17,16 @@ export type NavItem = {
   exact?: boolean;
 };
 
+export type NavSection = {
+  label: string;
+  items: NavItem[];
+};
+
 type DashboardLayoutProps = {
   children: React.ReactNode;
   navItems: NavItem[];
+  /** Grouped nav sections with labels. Takes precedence over navItems when provided. */
+  navSections?: NavSection[];
   homeHref: string;
   /** What to render in the header (right side of search area). Defaults to nothing. */
   headerContent?: React.ReactNode;
@@ -36,6 +43,7 @@ type DashboardLayoutProps = {
 export function DashboardLayout({
   children,
   navItems,
+  navSections,
   homeHref,
   headerContent,
   sidebarWidth = "w-64",
@@ -114,36 +122,80 @@ export function DashboardLayout({
 
         {/* Nav items */}
         <nav className="flex-1 overflow-y-auto px-3 py-4">
-          <ul className="flex flex-col gap-1">
-            {navItems.map((item) => {
-              const active = isActive(item.href, item.exact);
-              const Icon = item.icon;
-              return (
-                <li key={item.href}>
-                  <Link
-                    href={item.href}
-                    onClick={() => setSidebarOpen(false)}
-                    className={cn(
-                      "flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-all duration-200",
-                      collapsed && "justify-center px-0",
-                      active
-                        ? "bg-brand/10 text-brand"
-                        : "text-text-secondary hover:bg-bg-elevated hover:text-text-primary",
-                    )}
-                    title={collapsed ? item.label : undefined}
-                  >
-                    <Icon
+          {navSections ? (
+            <div className="flex flex-col gap-4">
+              {navSections.map((section) => (
+                <div key={section.label}>
+                  {!collapsed && (
+                    <p className="mb-1.5 px-3 text-[10px] font-mono font-semibold uppercase tracking-widest text-text-muted">
+                      {section.label}
+                    </p>
+                  )}
+                  <ul className="flex flex-col gap-1">
+                    {section.items.map((item) => {
+                      const active = isActive(item.href, item.exact);
+                      const Icon = item.icon;
+                      return (
+                        <li key={item.href}>
+                          <Link
+                            href={item.href}
+                            onClick={() => setSidebarOpen(false)}
+                            className={cn(
+                              "flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-all duration-200",
+                              collapsed && "justify-center px-0",
+                              active
+                                ? "bg-brand/10 text-brand"
+                                : "text-text-secondary hover:bg-bg-elevated hover:text-text-primary",
+                            )}
+                            title={collapsed ? item.label : undefined}
+                          >
+                            <Icon
+                              className={cn(
+                                "h-5 w-5 shrink-0 transition-colors",
+                                active ? "text-brand" : "text-text-muted",
+                              )}
+                            />
+                            {!collapsed && item.label}
+                          </Link>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <ul className="flex flex-col gap-1">
+              {navItems.map((item) => {
+                const active = isActive(item.href, item.exact);
+                const Icon = item.icon;
+                return (
+                  <li key={item.href}>
+                    <Link
+                      href={item.href}
+                      onClick={() => setSidebarOpen(false)}
                       className={cn(
-                        "h-5 w-5 shrink-0 transition-colors",
-                        active ? "text-brand" : "text-text-muted",
+                        "flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-all duration-200",
+                        collapsed && "justify-center px-0",
+                        active
+                          ? "bg-brand/10 text-brand"
+                          : "text-text-secondary hover:bg-bg-elevated hover:text-text-primary",
                       )}
-                    />
-                    {!collapsed && item.label}
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
+                      title={collapsed ? item.label : undefined}
+                    >
+                      <Icon
+                        className={cn(
+                          "h-5 w-5 shrink-0 transition-colors",
+                          active ? "text-brand" : "text-text-muted",
+                        )}
+                      />
+                      {!collapsed && item.label}
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
         </nav>
 
         {/* Sidebar footer */}

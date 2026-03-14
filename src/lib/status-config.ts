@@ -39,6 +39,8 @@ export const CAMPAIGN_GOAL: Record<string, string> = {
 
 export const SUBMISSION_STATUS: Record<string, BadgeInfo> = {
   PENDING_REVIEW: { label: "Pending Review", color: "amber" },
+  PENDING: { label: "Pending", color: "amber" },
+  ADMIN_APPROVED: { label: "Brand Review", color: "blue" },
   APPROVED: { label: "Approved", color: "green" },
   REJECTED: { label: "Rejected", color: "red" },
   FLAGGED: { label: "Flagged", color: "red" },

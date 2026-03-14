@@ -14,7 +14,9 @@ import { formatCurrency, formatNumber } from "@/lib/utils";
 import type {
   Submission as UISubmission,
   Campaign as UICampaign,
+  SocialPlatform,
 } from "@/types";
+import type { BadgeCheckData } from "@/lib/progression";
 
 // ─── Constants ──────────────────────────────────────────────
 
@@ -45,6 +47,9 @@ export type DashboardData = {
 
   // Profile
   profileCompletion: number;
+
+  // Progression / gamification
+  badgeCheckData: BadgeCheckData;
 
   // Campaign stats lookup
   getCampaignStats: (campaignId: string) => CampaignStats;
@@ -143,6 +148,29 @@ export function useDashboardData(): DashboardData {
       calculateCampaignStats(storeSubmissions, campaignId);
   }, [storeSubmissions]);
 
+  // Badge check data for gamification
+  const badgeCheckData: BadgeCheckData = useMemo(() => {
+    const approvedSubs = storeSubmissions.filter(
+      (s) => s.status === "APPROVED",
+    );
+    const approvedPlatforms = [
+      ...new Set(approvedSubs.map((s) => s.platform)),
+    ] as SocialPlatform[];
+    const uniqueCampaignIds = [
+      ...new Set(storeSubmissions.map((s) => s.campaignId)),
+    ];
+
+    return {
+      approvedSubmissions: currentUser?.approvedSubmissions ?? 0,
+      totalSubmissions: currentUser?.totalSubmissions ?? 0,
+      approvalRate: currentUser?.approvalRate ?? 0,
+      lifetimeEarnings: currentUser?.lifetimeEarnings ?? 0,
+      approvedPlatforms,
+      campaignCount: uniqueCampaignIds.length,
+      submissionDates: storeSubmissions.map((s) => s.submittedAt),
+    };
+  }, [storeSubmissions, currentUser]);
+
   return {
     currentUser,
     ready,
@@ -151,6 +179,7 @@ export function useDashboardData(): DashboardData {
     joinedCampaigns,
     metricsBarData,
     profileCompletion,
+    badgeCheckData,
     getCampaignStats,
     requestWithdrawal,
   };

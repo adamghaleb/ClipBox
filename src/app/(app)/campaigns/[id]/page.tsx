@@ -1,6 +1,7 @@
 "use client";
 
 import { useParams } from "next/navigation";
+import { useRealtimeSubmissions } from "@/hooks/use-realtime";
 import Link from "next/link";
 import { mockCampaigns, mockTopClips } from "@/lib/mock-data";
 import {
@@ -84,6 +85,9 @@ function TopClipCard({ clip }: { clip: TopClip }) {
 export default function CampaignDetailPage() {
   const params = useParams();
   const campaignId = params.id as string;
+
+  // Subscribe to realtime submission updates for this campaign
+  useRealtimeSubmissions(campaignId);
 
   const campaign = mockCampaigns.find((c) => c.id === campaignId);
 

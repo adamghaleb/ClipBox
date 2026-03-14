@@ -104,6 +104,20 @@ export type User = {
   joinDate: string;
   status: "active" | "suspended";
   flags: number;
+  steamId?: string;
+  steamProfile?: {
+    displayName: string;
+    avatarUrl: string;
+    gameCount: number;
+    hoursPlayed: number;
+  };
+  discordId?: string;
+  discordUsername?: string;
+  verifiedGamer: boolean;
+  referralCode: string;
+  referredBy?: string;
+  referralCount: number;
+  referralEarnings: number;
 };
 
 export type Campaign = {
@@ -223,6 +237,22 @@ export type AuditLog = {
   createdAt: string;
 };
 
+export type CreatorAnalytics = {
+  viewsByDay: { date: string; views: number }[];
+  earningsByDay: { date: string; earnings: number; campaignName: string }[];
+  platformBreakdown: {
+    platform: SocialPlatform;
+    views: number;
+    earnings: number;
+    count: number;
+  }[];
+  bestClips: Submission[];
+  currentMonthViews: number;
+  previousMonthViews: number;
+  currentMonthEarnings: number;
+  previousMonthEarnings: number;
+};
+
 export type ProfileUpdatePayload = Partial<
   Pick<
     User,
@@ -267,6 +297,21 @@ function profileToUser(row: Record<string, unknown>): User {
       : new Date().toISOString().split("T")[0],
     status: row.status as "active" | "suspended",
     flags: (row.flags as number) || 0,
+    steamId: (row.steam_id as string) || undefined,
+    steamProfile:
+      (row.steam_profile as {
+        displayName: string;
+        avatarUrl: string;
+        gameCount: number;
+        hoursPlayed: number;
+      }) || undefined,
+    discordId: (row.discord_id as string) || undefined,
+    discordUsername: (row.discord_username as string) || undefined,
+    verifiedGamer: (row.verified_gamer as boolean) || false,
+    referralCode: (row.referral_code as string) || "",
+    referredBy: (row.referred_by as string) || undefined,
+    referralCount: (row.referral_count as number) || 0,
+    referralEarnings: Number(row.referral_earnings) || 0,
   };
 }
 
@@ -476,6 +521,7 @@ type DBState = {
   tickets: SupportTicket[];
   crmEntries: CrmEntry[];
   notifications: Notification[];
+  creatorAnalytics: CreatorAnalytics | null;
 
   // Pagination metadata
   submissionsTotalCount: number;
@@ -577,6 +623,63 @@ type DBState = {
   // Notifications
   addNotification: (title: string, message: string) => Promise<void>;
   markNotificationRead: (id: string) => Promise<void>;
+
+  // Creator Analytics
+  fetchCreatorAnalytics: (
+    userId: string,
+    dateRange?: { start: string; end: string },
+  ) => Promise<void>;
+
+  // Owner Review (brand review workflow)
+  ownerReviewQueue: Submission[];
+  fetchOwnerReviewQueue: (campaignId: string) => Promise<void>;
+  ownerApproveSubmission: (submissionId: string) => Promise<void>;
+  ownerRequestRevision: (submissionId: string, notes: string) => Promise<void>;
+  ownerRejectSubmission: (
+    submissionId: string,
+    reason: string,
+  ) => Promise<void>;
+
+  // Audit Logging
+  auditLogs: AuditLog[];
+  fetchAuditLogs: (filters?: {
+    action?: string;
+    userId?: string;
+    targetType?: string;
+    startDate?: string;
+    endDate?: string;
+  }) => Promise<void>;
+
+  // Steam/Discord Integration (#35)
+  linkSteamAccount: (
+    userId: string,
+    steamId: string,
+    steamProfile: {
+      displayName: string;
+      avatarUrl: string;
+      gameCount: number;
+      hoursPlayed: number;
+    },
+  ) => Promise<void>;
+  linkDiscordAccount: (
+    userId: string,
+    discordId: string,
+    discordUsername: string,
+  ) => Promise<void>;
+  unlinkPlatform: (
+    userId: string,
+    platform: "steam" | "discord",
+  ) => Promise<void>;
+
+  // Referral System (#38)
+  applyReferralCode: (userId: string, code: string) => Promise<void>;
+  processReferralBonus: (
+    referrerId: string,
+    refereeId: string,
+  ) => Promise<void>;
+  fetchReferralStats: (
+    userId: string,
+  ) => Promise<{ referralCount: number; referralEarnings: number }>;
 };
 
 // ─── Helper ───────────────────────────────────────────────
@@ -603,6 +706,9 @@ export const useDB = create<DBState>((set, get) => ({
   tickets: [],
   crmEntries: [],
   notifications: [],
+  creatorAnalytics: null,
+  ownerReviewQueue: [],
+  auditLogs: [],
 
   // Pagination metadata
   submissionsTotalCount: 0,
@@ -1393,22 +1499,17 @@ export const useDB = create<DBState>((set, get) => ({
   },
 
   approveSubmission: async (id) => {
-    const { currentUser, campaigns } = get();
+    const { currentUser } = get();
     const sub = get().submissions.find((s) => s.id === id);
     if (!sub) return;
 
-    const campaign = campaigns.find((c) => c.id === sub.campaignId);
-    const cpmRate = campaign?.cpmRate ?? 0;
-    const earnings = Math.round((sub.views / 1000) * cpmRate * 100) / 100;
-
-    // Optimistic
+    // Admin approval sends to brand review (ADMIN_APPROVED), not final APPROVED
     set((s) => ({
       submissions: s.submissions.map((s) =>
         s.id === id
           ? {
               ...s,
-              status: "APPROVED" as const,
-              estimatedEarnings: earnings,
+              status: "ADMIN_APPROVED" as SubmissionStatus,
               reviewedAt: now(),
               reviewedBy: currentUser?.id,
             }
@@ -1416,21 +1517,29 @@ export const useDB = create<DBState>((set, get) => ({
       ),
     }));
 
-    // Use atomic RPC that updates submission + user metrics + campaign metrics
     const supabase = getClient();
     try {
       await withSupabaseRetry(async () =>
-        supabase.rpc("approve_submission", {
-          p_submission_id: id,
-          p_cpm_rate: cpmRate,
-        }),
+        supabase
+          .from("submissions")
+          .update({
+            status: "ADMIN_APPROVED",
+            reviewed_at: now(),
+            reviewed_by: currentUser?.id,
+          })
+          .eq("id", id),
       );
-      toast("success", "Submission approved.");
-      // Trigger notification
-      get().addNotification(
-        "Submission approved!",
-        "Your submission has been approved and earnings calculated.",
-      );
+      toast("success", "Submission approved — sent to brand review.");
+      if (currentUser) {
+        logAuditEvent({
+          userId: currentUser.id,
+          username: currentUser.username,
+          action: "submission.admin_approved",
+          targetType: "submission",
+          targetId: id,
+          metadata: { campaignId: sub.campaignId },
+        });
+      }
     } catch (error) {
       toast("error", "Failed to approve submission. Please try again.");
       logError("approveSubmission", error);
@@ -1977,6 +2086,126 @@ export const useDB = create<DBState>((set, get) => ({
     } catch (err) {
       toast("error", "Failed to update notification.");
       logError("markNotificationRead", err);
+    }
+  },
+
+  // ── Creator Analytics ──
+  fetchCreatorAnalytics: async (userId, dateRange) => {
+    const supabase = getClient();
+    const end = dateRange?.end || new Date().toISOString().split("T")[0];
+    const start =
+      dateRange?.start ||
+      new Date(Date.now() - 30 * 24 * 60 * 60 * 1000)
+        .toISOString()
+        .split("T")[0];
+
+    try {
+      const data = await withSupabaseRetry(async () =>
+        supabase
+          .from("submissions")
+          .select("*")
+          .eq("user_id", userId)
+          .gte("submitted_at", start)
+          .lte("submitted_at", end + "T23:59:59.999Z")
+          .order("submitted_at", { ascending: true }),
+      );
+      const rows = ((data as unknown[]) || []) as Record<string, unknown>[];
+      const subs = rows.map((r) => submissionRowToEntity(r));
+
+      const viewsByDayMap = new Map<string, number>();
+      for (const sub of subs) {
+        const day =
+          (sub.submittedAt || "").split("T")[0] ||
+          new Date().toISOString().split("T")[0];
+        viewsByDayMap.set(day, (viewsByDayMap.get(day) || 0) + sub.views);
+      }
+      const viewsByDay = Array.from(viewsByDayMap.entries())
+        .map(([date, views]) => ({ date, views }))
+        .sort((a, b) => a.date.localeCompare(b.date));
+
+      const earningsByDayMap = new Map<
+        string,
+        { earnings: number; campaignName: string }
+      >();
+      for (const sub of subs) {
+        const day =
+          (sub.submittedAt || "").split("T")[0] ||
+          new Date().toISOString().split("T")[0];
+        const ex = earningsByDayMap.get(day);
+        if (ex) {
+          ex.earnings += sub.estimatedEarnings;
+        } else {
+          earningsByDayMap.set(day, {
+            earnings: sub.estimatedEarnings,
+            campaignName: sub.campaignName,
+          });
+        }
+      }
+      const earningsByDay = Array.from(earningsByDayMap.entries())
+        .map(([date, val]) => ({
+          date,
+          earnings: val.earnings,
+          campaignName: val.campaignName,
+        }))
+        .sort((a, b) => a.date.localeCompare(b.date));
+
+      const platformMap = new Map<
+        SocialPlatform,
+        { views: number; earnings: number; count: number }
+      >();
+      for (const sub of subs) {
+        const ex = platformMap.get(sub.platform);
+        if (ex) {
+          ex.views += sub.views;
+          ex.earnings += sub.estimatedEarnings;
+          ex.count += 1;
+        } else {
+          platformMap.set(sub.platform, {
+            views: sub.views,
+            earnings: sub.estimatedEarnings,
+            count: 1,
+          });
+        }
+      }
+      const platformBreakdown = Array.from(platformMap.entries())
+        .map(([platform, val]) => ({ platform, ...val }))
+        .sort((a, b) => b.views - a.views);
+
+      const bestClips = [...subs].sort((a, b) => b.views - a.views).slice(0, 5);
+
+      const cd = new Date();
+      const cmStart = new Date(cd.getFullYear(), cd.getMonth(), 1);
+      const pmStart = new Date(cd.getFullYear(), cd.getMonth() - 1, 1);
+      let currentMonthViews = 0;
+      let previousMonthViews = 0;
+      let currentMonthEarnings = 0;
+      let previousMonthEarnings = 0;
+      for (const sub of subs) {
+        const sd = new Date(sub.submittedAt);
+        if (sd >= cmStart) {
+          currentMonthViews += sub.views;
+          currentMonthEarnings += sub.estimatedEarnings;
+        } else if (sd >= pmStart) {
+          previousMonthViews += sub.views;
+          previousMonthEarnings += sub.estimatedEarnings;
+        }
+      }
+
+      set({
+        creatorAnalytics: {
+          viewsByDay,
+          earningsByDay,
+          platformBreakdown,
+          bestClips,
+          currentMonthViews,
+          previousMonthViews,
+          currentMonthEarnings,
+          previousMonthEarnings,
+        },
+      });
+    } catch (err) {
+      logError("fetchCreatorAnalytics", err);
+      toast("error", "Failed to load analytics data.");
     }
   },
 }));
