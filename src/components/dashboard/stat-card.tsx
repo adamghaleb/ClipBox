@@ -5,22 +5,37 @@ import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { DeltaIndicator } from "./delta-indicator";
 import { Sparkline } from "./sparkline";
+import { AnimatedValue } from "./animated-value";
 import { cn, formatTimeAgo } from "@/lib/utils";
 
 type StatCardProps = {
   title: string;
+  /** Raw numeric value for animation */
+  numericValue?: number;
+  /** Formatted display value (used if numericValue not provided) */
   value: string;
+  /** Format function for animated values */
+  formatValue?: (v: number) => string;
   valueColor?: "green" | "amber" | "blue" | "white";
   subtitle?: string;
   action?: {
     label: string;
     onClick: () => void;
   };
+  /** Calculation context shown on hover ("Total views across 12 approved submissions") */
   tooltip?: string;
   delta?: number;
+  /** Absolute values for delta hover tooltip */
+  previousAbsolute?: string;
+  currentAbsolute?: string;
   sparklineData?: number[];
+  sparklineDates?: string[];
   sparklineColor?: string;
   lastUpdated?: Date;
+  /** Whether this is the primary (hero) stat card — renders larger */
+  primary?: boolean;
+  /** Whether animations are enabled */
+  animationsEnabled?: boolean;
 };
 
 const valueColorMap: Record<string, string> = {
@@ -32,30 +47,47 @@ const valueColorMap: Record<string, string> = {
 
 export function StatCard({
   title,
+  numericValue,
   value,
+  formatValue,
   valueColor = "white",
   subtitle,
   action,
   tooltip,
   delta,
+  previousAbsolute,
+  currentAbsolute,
   sparklineData,
+  sparklineDates,
   sparklineColor,
   lastUpdated,
+  primary = false,
+  animationsEnabled = true,
 }: StatCardProps) {
   const [showTooltip, setShowTooltip] = useState(false);
 
   return (
-    <Card className="relative flex flex-col gap-1 p-5 group hover:border-border-strong hover:bg-bg-card-hover transition-all duration-300">
+    <Card
+      className={cn(
+        "relative flex flex-col gap-1 group hover:border-border-strong transition-all duration-300",
+        primary ? "p-6 col-span-1 sm:col-span-2" : "p-5",
+      )}
+    >
       <div className="flex items-center justify-between gap-1.5">
         <div className="flex items-center gap-1.5">
-          <span className="text-sm text-text-muted font-mono uppercase tracking-wider text-[11px]">
+          <span
+            className={cn(
+              "text-text-muted font-mono uppercase tracking-wider",
+              primary ? "text-xs" : "text-[11px]",
+            )}
+          >
             {title}
           </span>
           {tooltip && (
             <div className="relative">
               <button
                 type="button"
-                className="inline-flex items-center justify-center min-w-11 min-h-11 -m-3.5 rounded-full bg-brand/5 text-text-muted hover:text-brand hover:bg-brand/10 transition-colors cursor-help"
+                className="inline-flex items-center justify-center w-4 h-4 rounded-full bg-brand/5 text-text-muted hover:text-brand hover:bg-brand/10 transition-colors cursor-help"
                 onMouseEnter={() => setShowTooltip(true)}
                 onMouseLeave={() => setShowTooltip(false)}
                 onFocus={() => setShowTooltip(true)}
@@ -96,15 +128,35 @@ export function StatCard({
       <div className="flex items-end justify-between gap-3">
         <div className="flex flex-col gap-0.5 min-w-0">
           <div className="flex items-center gap-2">
-            <span
-              className={cn(
-                "text-3xl font-bold tracking-tight animate-count",
-                valueColorMap[valueColor],
-              )}
-            >
-              {value}
-            </span>
-            {delta !== undefined && <DeltaIndicator value={delta} />}
+            {numericValue !== undefined && formatValue ? (
+              <AnimatedValue
+                value={numericValue}
+                format={formatValue}
+                enabled={animationsEnabled}
+                className={cn(
+                  "font-bold tracking-tight",
+                  primary ? "text-4xl" : "text-3xl",
+                  valueColorMap[valueColor],
+                )}
+              />
+            ) : (
+              <span
+                className={cn(
+                  "font-bold tracking-tight animate-count",
+                  primary ? "text-4xl" : "text-3xl",
+                  valueColorMap[valueColor],
+                )}
+              >
+                {value}
+              </span>
+            )}
+            {delta !== undefined && (
+              <DeltaIndicator
+                value={delta}
+                previousAbsolute={previousAbsolute}
+                currentAbsolute={currentAbsolute}
+              />
+            )}
           </div>
           {subtitle && (
             <span className="text-xs text-text-muted truncate">{subtitle}</span>
@@ -114,6 +166,7 @@ export function StatCard({
           {sparklineData && sparklineData.length >= 2 && (
             <Sparkline
               data={sparklineData}
+              dates={sparklineDates}
               color={sparklineColor || "var(--color-sparkline-green)"}
             />
           )}

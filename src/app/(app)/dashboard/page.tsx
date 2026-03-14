@@ -9,6 +9,7 @@ import { DashboardMetricsSection } from "@/components/dashboard/dashboard-metric
 import { ActiveCampaignsSection } from "@/components/dashboard/active-campaigns-section";
 import { SubmissionsFeedSection } from "@/components/dashboard/submissions-feed-section";
 import { DiscordCtaBanner } from "@/components/dashboard/discord-cta-banner";
+import { DateRangeFilter } from "@/components/dashboard/date-range-filter";
 import { ProgressionCard } from "@/components/dashboard/progression-card";
 import { BadgeShowcase } from "@/components/ui/badge-showcase";
 import { Card } from "@/components/ui/card";
@@ -17,6 +18,8 @@ import { DashboardEmpty } from "@/components/empty-states";
 import { ContextualTooltip } from "@/components/onboarding/contextual-tooltip";
 import { useOnboardingTips } from "@/hooks/use-onboarding-tips";
 import { useCelebrations } from "@/hooks/use-celebrations";
+import { useDateRange } from "@/hooks/use-date-range";
+import { useLiveData } from "@/hooks/use-live-data";
 import {
   useOnboardingStore,
   useRecentlyViewedStore,
@@ -52,6 +55,8 @@ export default function DashboardPage() {
   const { getActiveTip, dismissTip, dismissAllTips, recordVisit } =
     useOnboardingTips();
   const { triggerMilestone } = useCelebrations();
+  const dateRange = useDateRange();
+  const liveData = useLiveData();
 
   // Record page visit for progressive tip schedule
   useEffect(() => {
@@ -103,12 +108,20 @@ export default function DashboardPage() {
   return (
     <div className="min-h-screen bg-bg-base">
       <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 pt-24">
-        {/* Page Header */}
-        <div className="mb-8">
-          <h1 className="text-2xl font-bold text-text-primary">Dashboard</h1>
-          <p className="text-sm text-text-muted mt-1">
-            Track your campaigns, submissions, and earnings
-          </p>
+        {/* ═══ PAGE HEADER (F-pattern: top bar) ═══════════════ */}
+        <div className="flex items-start justify-between mb-6">
+          <div>
+            <h1 className="text-2xl font-bold text-text-primary">Dashboard</h1>
+            <p className="text-sm text-text-muted mt-1">
+              Track your campaigns, submissions, and earnings
+            </p>
+          </div>
+          <DateRangeFilter
+            preset={dateRange.preset}
+            label={dateRange.label}
+            onPresetChange={dateRange.setPreset}
+            onCustomRange={dateRange.setCustomRange}
+          />
         </div>
 
         {isNewUser ? (
