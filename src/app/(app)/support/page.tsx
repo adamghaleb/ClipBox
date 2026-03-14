@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { SupportEmpty } from "@/components/empty-states";
 import type { SupportCategory } from "@/types";
 
 const supportCategories: { value: SupportCategory; label: string }[] = [
@@ -250,11 +251,7 @@ export default function SupportPage() {
         </div>
 
         {tickets.length === 0 ? (
-          <div className="px-5 pb-5">
-            <p className="text-sm text-text-muted">
-              You have no support tickets yet.
-            </p>
-          </div>
+          <SupportEmpty />
         ) : (
           <div className="divide-y divide-border">
             {tickets.map((ticket) => {

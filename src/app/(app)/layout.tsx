@@ -4,6 +4,8 @@ import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
+import { CelebrationRenderer } from "@/components/celebrations";
+import { useCelebrations } from "@/hooks/use-celebrations";
 import {
   LayoutDashboard,
   Megaphone,
@@ -30,6 +32,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
+  const { activeCelebration, closeCelebration, prefersReducedMotion } =
+    useCelebrations();
 
   // Full-screen routes that skip sidebar + top bar
   const isFullScreen = pathname.startsWith("/onboarding");
@@ -40,6 +44,13 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="flex h-screen overflow-hidden bg-bg-base">
+      {/* Celebration overlay (renders above everything) */}
+      <CelebrationRenderer
+        celebration={activeCelebration}
+        onClose={closeCelebration}
+        prefersReducedMotion={prefersReducedMotion}
+      />
+
       {/* Mobile overlay */}
       {sidebarOpen && (
         <div

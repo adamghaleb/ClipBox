@@ -1,10 +1,14 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { usePathname } from "next/navigation";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { PlatformIcon } from "@/components/ui/platform-icon";
+import { ContextualTooltip } from "@/components/onboarding/contextual-tooltip";
+import { useOnboardingTips } from "@/hooks/use-onboarding-tips";
+import { useCelebrations } from "@/hooks/use-celebrations";
 import { formatCurrency, formatNumber, getApprovalLabel } from "@/lib/utils";
 import type { CreatorProfile, TopClip, SocialPlatform } from "@/types";
 
@@ -120,9 +124,40 @@ const mockCampaignHistory = [
 ];
 
 export default function ProfilePage() {
+  const pathname = usePathname();
   const [profile, setProfile] = useState(mockProfile);
   const [isEditing, setIsEditing] = useState(false);
   const [editBio, setEditBio] = useState(profile.bio ?? "");
+
+  const {
+    getActiveTip,
+    dismissTip,
+    dismissAllTips,
+    resetAllTips,
+    allDismissed,
+    recordVisit,
+  } = useOnboardingTips();
+  const { triggerMilestone } = useCelebrations();
+
+  // Record page visit for progressive tip schedule
+  useEffect(() => {
+    recordVisit(pathname);
+  }, [pathname, recordVisit]);
+
+  // Check if profile is 100% complete for celebration
+  useEffect(() => {
+    const hasAllFields =
+      profile.bio &&
+      profile.bio.length > 0 &&
+      profile.verifiedPlatforms.length > 0 &&
+      profile.contentTypes.length > 0 &&
+      profile.gameNiches.length > 0;
+    if (hasAllFields) {
+      triggerMilestone("profile-100-complete");
+    }
+  }, [profile, triggerMilestone]);
+
+  const activeTip = getActiveTip(pathname);
 
   const approval = getApprovalLabel(
     profile.approvalRate,
@@ -141,7 +176,17 @@ export default function ProfilePage() {
   return (
     <div className="p-6 lg:p-8 space-y-8">
       {/* Profile Header */}
-      <Card className="p-6">
+      <Card className="relative p-6">
+        {/* Contextual tooltip for profile */}
+        {activeTip?.id === "profile-complete" && (
+          <ContextualTooltip
+            tip={activeTip}
+            onDismiss={dismissTip}
+            onDismissAll={dismissAllTips}
+            position="bottom"
+            className="right-6"
+          />
+        )}
         <div className="flex flex-col gap-6 sm:flex-row sm:items-start">
           {/* Avatar */}
           <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-2xl bg-brand/10 text-3xl font-bold text-brand">
@@ -371,6 +416,27 @@ export default function ProfilePage() {
             enabled={profile.showEarnings}
             onToggle={() => togglePrivacy("showEarnings")}
           />
+        </div>
+      </Card>
+
+      {/* Onboarding Tips Settings */}
+      <Card className="p-5">
+        <h2 className="mb-4 text-lg font-semibold text-text-primary">
+          Onboarding Tips
+        </h2>
+        <p className="mb-4 text-sm text-text-muted">
+          Contextual tips that help you discover features as you use ClipBox.
+        </p>
+        <div className="flex flex-wrap gap-3">
+          {allDismissed ? (
+            <Button variant="outline" size="sm" onClick={resetAllTips}>
+              Take a Tour
+            </Button>
+          ) : (
+            <Button variant="outline" size="sm" onClick={dismissAllTips}>
+              Dismiss All Tips
+            </Button>
+          )}
         </div>
       </Card>
     </div>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback, useMemo } from "react";
+import { useState, useCallback, useMemo, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -16,6 +16,7 @@ import { StepCard } from "@/components/onboarding/step-card";
 import { SelectableOption } from "@/components/onboarding/selectable-option";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { useCelebrations } from "@/hooks/use-celebrations";
 import type { OnboardingData, OnboardingStep } from "@/types";
 import { cn } from "@/lib/utils";
 import { mockCampaigns } from "@/lib/mock-data";
@@ -88,6 +89,7 @@ const slideVariants = {
 
 export default function OnboardingPage() {
   const router = useRouter();
+  const { triggerMilestone } = useCelebrations();
   const [step, setStep] = useState<OnboardingStep>(1);
   const [direction, setDirection] = useState(1);
   const [otherGameNiche, setOtherGameNiche] = useState("");
@@ -205,6 +207,7 @@ export default function OnboardingPage() {
 
     if (step === 6) {
       setCompleted(true);
+      triggerMilestone("onboarding-complete");
       return;
     }
 

@@ -1,11 +1,15 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
+import { usePathname } from "next/navigation";
 import { mockCampaigns } from "@/lib/mock-data";
 import { mockTopClips } from "@/lib/mock-data";
-import { cn } from "@/lib/utils";
+import { cn, formatCurrency } from "@/lib/utils";
 import { CampaignCard } from "@/components/campaigns/campaign-card";
 import { CampaignDetailDrawer } from "@/components/campaigns/campaign-detail-drawer";
+import { CampaignsNoResults } from "@/components/empty-states";
+import { ContextualTooltip } from "@/components/onboarding/contextual-tooltip";
+import { useOnboardingTips } from "@/hooks/use-onboarding-tips";
 import type { Campaign, SocialPlatform } from "@/types";
 import { Search, SlidersHorizontal, ChevronDown } from "lucide-react";
 
@@ -133,6 +137,15 @@ const GAME_CATEGORIES = [
 // ─── Page Component ────────────────────────────────────────────────────────────
 
 export default function CampaignsPage() {
+  const pathname = usePathname();
+  const { getActiveTip, dismissTip, dismissAllTips, recordVisit } =
+    useOnboardingTips();
+
+  // Record page visit for progressive tip schedule
+  useEffect(() => {
+    recordVisit(pathname);
+  }, [pathname, recordVisit]);
+
   // Filter state
   const [search, setSearch] = useState("");
   const [selectedPlatforms, setSelectedPlatforms] = useState<SocialPlatform[]>(
@@ -290,8 +303,18 @@ export default function CampaignsPage() {
           </div>
         </div>
 
-        {/* Filter bar */}
-        <div className="mb-6 space-y-3">
+        {/* Filter bar with tooltip anchor */}
+        <div className="relative mb-6 space-y-3">
+          {/* Contextual tooltip for filters */}
+          {getActiveTip(pathname)?.id === "campaigns-filters" && (
+            <ContextualTooltip
+              tip={getActiveTip(pathname)}
+              onDismiss={dismissTip}
+              onDismissAll={dismissAllTips}
+              position="bottom"
+              className="right-0"
+            />
+          )}
           {/* Platform pills */}
           <div className="flex flex-wrap items-center gap-2">
             <span className="mr-1 text-xs font-medium text-text-muted">
@@ -384,24 +407,24 @@ export default function CampaignsPage() {
             ))}
           </div>
         ) : (
-          <div className="flex flex-col items-center justify-center rounded-2xl border border-border bg-bg-card py-16">
-            <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-bg-elevated">
-              <Search className="h-5 w-5 text-text-muted" />
-            </div>
-            <p className="text-sm font-medium text-text-primary">
-              No campaigns found
-            </p>
-            <p className="mt-1 text-xs text-text-secondary">
-              Try adjusting your filters or search query.
-            </p>
-            {hasFilters && (
-              <button
-                onClick={clearFilters}
-                className="mt-3 text-sm font-medium text-brand transition-colors hover:text-brand-light"
-              >
-                Clear all filters
-              </button>
-            )}
+          <div className="rounded-2xl border border-border bg-bg-card">
+            <CampaignsNoResults
+              hasFilters={hasFilters}
+              onClearFilters={clearFilters}
+              popularCampaigns={mockCampaigns
+                .filter((c) => c.status === "ACTIVE")
+                .sort((a, b) => b.totalCreators - a.totalCreators)
+                .slice(0, 3)
+                .map((c) => ({
+                  id: c.id,
+                  name: c.name,
+                  cpm: formatCurrency(c.cpmRate),
+                }))}
+              onCampaignClick={(id) => {
+                const campaign = mockCampaigns.find((c) => c.id === id);
+                if (campaign) openDrawer(campaign);
+              }}
+            />
           </div>
         )}
       </div>
