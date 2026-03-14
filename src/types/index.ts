@@ -165,3 +165,36 @@ export type OnboardingData = {
   reachTier: string;
   acquisitionSource: string;
 };
+
+// ─── Marketplace / Licensing Types ────────────────────────────────────────────
+
+export type LicenseTier = "standard" | "premium" | "exclusive";
+
+export type License = {
+  id: string;
+  submissionId: string;
+  buyerId: string;
+  sellerId: string;
+  tier: LicenseTier;
+  price: number;
+  platformFee: number;
+  creatorPayout: number;
+  status: "pending" | "active" | "expired" | "revoked";
+  createdAt: string;
+  expiresAt?: string;
+};
+
+export type MarketplaceListing = {
+  id: string;
+  submissionId: string;
+  creatorId: string;
+  creatorUsername: string;
+  title: string;
+  thumbnailUrl?: string;
+  videoUrl: string;
+  gameName: string;
+  platform: string;
+  views: number;
+  availableTiers: LicenseTier[];
+  isExclusive: boolean;
+};

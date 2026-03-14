@@ -1,10 +1,16 @@
 "use client";
 
+import { useEffect } from "react";
+import { usePathname } from "next/navigation";
 import { mockSubmissions, mockPayouts } from "@/lib/mock-data";
 import { EarningsSummary } from "@/components/payouts/earnings-summary";
 import { EarningsTable } from "@/components/payouts/earnings-table";
 import { PayoutHistory } from "@/components/payouts/payout-history";
 import { StripeConnectCta } from "@/components/payouts/stripe-connect-cta";
+import { PayoutsEmpty } from "@/components/empty-states";
+import { ContextualTooltip } from "@/components/onboarding/contextual-tooltip";
+import { useOnboardingTips } from "@/hooks/use-onboarding-tips";
+import { useCelebrations } from "@/hooks/use-celebrations";
 
 // Derived data
 const approvedSubmissions = mockSubmissions.filter(
@@ -28,7 +34,28 @@ const lifetimeEarnings = mockSubmissions.reduce(
 );
 
 export default function PayoutsPage() {
+  const pathname = usePathname();
   const hasStripeSetup = false; // Show empty state by default
+
+  const { getActiveTip, dismissTip, dismissAllTips, recordVisit } =
+    useOnboardingTips();
+  const { triggerMilestone } = useCelebrations();
+
+  // Record page visit for progressive tip schedule
+  useEffect(() => {
+    recordVisit(pathname);
+  }, [pathname, recordVisit]);
+
+  // Check for first payout celebration
+  useEffect(() => {
+    if (mockPayouts.some((p) => p.status === "COMPLETED")) {
+      triggerMilestone("first-payout");
+    }
+  }, [triggerMilestone]);
+
+  const activeTip = getActiveTip(pathname);
+  const isNewUser =
+    approvedSubmissions.length === 0 && mockPayouts.length === 0;
 
   return (
     <div className="min-h-screen bg-bg-base">
@@ -41,24 +68,42 @@ export default function PayoutsPage() {
           </p>
         </div>
 
-        {/* Balance Cards */}
-        <EarningsSummary
-          availableBalance={availableBalance}
-          pendingBalance={pendingBalance}
-          lifetimeEarnings={lifetimeEarnings}
-          onWithdrawClick={() => {
-            /* withdrawal flow */
-          }}
-        />
+        {isNewUser ? (
+          <PayoutsEmpty />
+        ) : (
+          <>
+            {/* Balance Cards */}
+            <div className="relative">
+              <EarningsSummary
+                availableBalance={availableBalance}
+                pendingBalance={pendingBalance}
+                lifetimeEarnings={lifetimeEarnings}
+                onWithdrawClick={() => {
+                  /* withdrawal flow */
+                }}
+              />
+              {/* Contextual tooltip for payouts */}
+              {activeTip?.id === "payouts-withdraw" && (
+                <ContextualTooltip
+                  tip={activeTip}
+                  onDismiss={dismissTip}
+                  onDismissAll={dismissAllTips}
+                  position="bottom"
+                  className="left-4"
+                />
+              )}
+            </div>
 
-        {/* Earnings Breakdown */}
-        <EarningsTable approvedSubmissions={approvedSubmissions} />
+            {/* Earnings Breakdown */}
+            <EarningsTable approvedSubmissions={approvedSubmissions} />
 
-        {/* Payout History */}
-        <PayoutHistory payouts={mockPayouts} />
+            {/* Payout History */}
+            <PayoutHistory payouts={mockPayouts} />
 
-        {/* Set Up Payout Method CTA */}
-        {!hasStripeSetup && <StripeConnectCta />}
+            {/* Set Up Payout Method CTA */}
+            {!hasStripeSetup && <StripeConnectCta />}
+          </>
+        )}
       </div>
     </div>
   );

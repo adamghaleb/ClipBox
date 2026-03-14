@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useMemo, useEffect } from "react";
+import { usePathname } from "next/navigation";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import type { CreatorProfile } from "@/types";
@@ -9,6 +10,9 @@ import { ConnectedPlatforms } from "@/components/profile/connected-platforms";
 import { CampaignHistoryTable } from "@/components/profile/campaign-history-table";
 import { NotificationToggles } from "@/components/profile/notification-toggles";
 import { ClipCard } from "@/components/profile/clip-card";
+import { ContextualTooltip } from "@/components/onboarding/contextual-tooltip";
+import { useOnboardingTips } from "@/hooks/use-onboarding-tips";
+import { useCelebrations } from "@/hooks/use-celebrations";
 import { DirtyIndicator } from "@/components/ui/dirty-indicator";
 import { UnsavedChangesDialog } from "@/components/ui/unsaved-changes-dialog";
 import { DraftBanner } from "@/components/ui/draft-banner";
@@ -132,10 +136,41 @@ type ProfileFormData = {
 };
 
 export default function ProfilePage() {
+  const pathname = usePathname();
   const [profile, setProfile] = useState(mockProfile);
   const [isEditing, setIsEditing] = useState(false);
   const [editBio, setEditBio] = useState(profile.bio ?? "");
   const [showDraftBanner, setShowDraftBanner] = useState(false);
+
+  const {
+    getActiveTip,
+    dismissTip,
+    dismissAllTips,
+    resetAllTips,
+    allDismissed,
+    recordVisit,
+  } = useOnboardingTips();
+  const { triggerMilestone } = useCelebrations();
+
+  // Record page visit for progressive tip schedule
+  useEffect(() => {
+    recordVisit(pathname);
+  }, [pathname, recordVisit]);
+
+  // Check if profile is 100% complete for celebration
+  useEffect(() => {
+    const hasAllFields =
+      profile.bio &&
+      profile.bio.length > 0 &&
+      profile.verifiedPlatforms.length > 0 &&
+      profile.contentTypes.length > 0 &&
+      profile.gameNiches.length > 0;
+    if (hasAllFields) {
+      triggerMilestone("profile-100-complete");
+    }
+  }, [profile, triggerMilestone]);
+
+  const activeTip = getActiveTip(pathname);
 
   // ─── Dirty state detection ─────────────────────────────────────────────────
   const isDirty = useMemo(() => {
@@ -207,6 +242,16 @@ export default function ProfilePage() {
       />
 
       {/* Profile Header */}
+      {/* Contextual tooltip for profile */}
+      {activeTip?.id === "profile-complete" && (
+        <ContextualTooltip
+          tip={activeTip}
+          onDismiss={dismissTip}
+          onDismissAll={dismissAllTips}
+          position="bottom"
+          className="right-6"
+        />
+      )}
       <ProfileSettingsForm
         username={profile.username}
         bio={profile.bio}
@@ -277,6 +322,33 @@ export default function ProfilePage() {
         showEarnings={profile.showEarnings}
         onToggle={togglePrivacy}
       />
+
+      {/* Onboarding Tips Settings */}
+      <Card className="p-5">
+        <h2 className="mb-4 text-lg font-semibold text-text-primary">
+          Onboarding Tips
+        </h2>
+        <p className="mb-4 text-sm text-text-muted">
+          Contextual tips that help you discover features as you use ClipBox.
+        </p>
+        <div className="flex flex-wrap gap-3">
+          {allDismissed ? (
+            <button
+              onClick={resetAllTips}
+              className="rounded-xl border border-border bg-bg-elevated px-4 py-2 text-sm font-medium text-text-secondary transition-colors hover:bg-bg-card-hover"
+            >
+              Take a Tour
+            </button>
+          ) : (
+            <button
+              onClick={dismissAllTips}
+              className="rounded-xl border border-border bg-bg-elevated px-4 py-2 text-sm font-medium text-text-secondary transition-colors hover:bg-bg-card-hover"
+            >
+              Dismiss All Tips
+            </button>
+          )}
+        </div>
+      </Card>
     </div>
   );
 }

@@ -287,6 +287,73 @@ export type LeaderboardEntry = {
   value: number;
 };
 
+// ─── Explore / Feed Types ────────────────────────────────
+
+export type ExploreSortMode = "all" | "trending" | "newest" | "most_viewed";
+
+export type GamingReaction =
+  | "GG"
+  | "Clutch"
+  | "Insane"
+  | "Clean"
+  | "Cracked"
+  | "Goated";
+
+export const GAMING_REACTIONS: GamingReaction[] = [
+  "GG",
+  "Clutch",
+  "Insane",
+  "Clean",
+  "Cracked",
+  "Goated",
+];
+
+export type ExploreClip = {
+  id: string;
+  campaignId: string;
+  campaignName: string;
+  gameName: string;
+  creatorUsername: string;
+  videoUrl: string;
+  thumbnailUrl?: string;
+  platform: SocialPlatform;
+  viewCount: number;
+  reactions: Partial<Record<GamingReaction, number>>;
+  createdAt: string;
+};
+
+// ─── Challenge Types ─────────────────────────────────────
+
+export type ChallengeType =
+  | "submit_clips"
+  | "earn_views"
+  | "earn_approval"
+  | "streak";
+
+export type ChallengeStatus = "active" | "completed" | "expired";
+
+export type Challenge = {
+  id: string;
+  title: string;
+  description: string;
+  type: ChallengeType;
+  status: ChallengeStatus;
+  target: number;
+  rewardXp: number;
+  gameFilter?: string;
+  startDate: string;
+  endDate: string;
+  createdAt: string;
+};
+
+export type ChallengeProgress = {
+  challengeId: string;
+  userId: string;
+  progress: number;
+  completed: boolean;
+  completedAt?: string;
+};
+
 // ─── Row → Entity mappers ─────────────────────────────────
 
 function profileToUser(row: Record<string, unknown>): User {
@@ -716,6 +783,28 @@ type DBState = {
     period: "weekly" | "monthly" | "all_time",
     sortBy: "views" | "earnings" | "xp",
   ) => Promise<LeaderboardEntry[]>;
+
+  // Explore / Feed
+  exploreClips: ExploreClip[];
+  exploreLoading: boolean;
+  exploreHasMore: boolean;
+  exploreSortMode: ExploreSortMode;
+  exploreSearchQuery: string;
+  setExploreSortMode: (mode: ExploreSortMode) => void;
+  setExploreSearchQuery: (query: string) => void;
+  fetchExploreClips: (reset?: boolean) => Promise<void>;
+  addReaction: (clipId: string, reaction: GamingReaction) => void;
+
+  // Challenges
+  challenges: Challenge[];
+  challengeProgress: ChallengeProgress[];
+  fetchChallenges: () => Promise<void>;
+  fetchChallengeProgress: (userId: string) => Promise<void>;
+  createChallenge: (
+    data: Omit<Challenge, "id" | "status" | "createdAt">,
+  ) => Promise<void>;
+  updateChallenge: (id: string, data: Partial<Challenge>) => Promise<void>;
+  deleteChallenge: (id: string) => Promise<void>;
 };
 
 // ─── Helper ───────────────────────────────────────────────
@@ -751,6 +840,17 @@ export const useDB = create<DBState>((set, get) => ({
   submissionsHasMore: false,
   campaignsTotalCount: 0,
   campaignsHasMore: false,
+
+  // Explore / Feed
+  exploreClips: [],
+  exploreLoading: false,
+  exploreHasMore: true,
+  exploreSortMode: "all" as ExploreSortMode,
+  exploreSearchQuery: "",
+
+  // Challenges
+  challenges: [],
+  challengeProgress: [],
 
   // ── Hydrate ──
   hydrate: async () => {
@@ -2979,6 +3079,277 @@ export const useDB = create<DBState>((set, get) => ({
     } catch (err) {
       logError("fetchLeaderboard", err);
       return [];
+    }
+  },
+
+  // ── Explore / Feed ──
+
+  setExploreSortMode: (mode: ExploreSortMode) => {
+    set({ exploreSortMode: mode, exploreClips: [], exploreHasMore: true });
+    // Re-fetch with new sort mode
+    get().fetchExploreClips(true);
+  },
+
+  setExploreSearchQuery: (query: string) => {
+    set({
+      exploreSearchQuery: query,
+      exploreClips: [],
+      exploreHasMore: true,
+    });
+    get().fetchExploreClips(true);
+  },
+
+  fetchExploreClips: async (reset?: boolean) => {
+    const {
+      exploreLoading,
+      exploreClips,
+      exploreSortMode,
+      exploreSearchQuery,
+    } = get();
+    if (exploreLoading) return;
+
+    set({ exploreLoading: true });
+
+    try {
+      const supabase = getClient();
+      const offset = reset ? 0 : exploreClips.length;
+      const limit = 20;
+
+      // Query approved submissions joined with campaign + profile data
+      let query = supabase
+        .from("submissions")
+        .select(
+          "id, campaign_id, campaign_name, video_url, platform, views, submitted_at, user_id, username, campaigns!inner(name, game_category, thumbnail)",
+        )
+        .eq("status", "APPROVED")
+        .range(offset, offset + limit - 1);
+
+      // Apply sort mode
+      if (exploreSortMode === "newest") {
+        query = query.order("submitted_at", { ascending: false });
+      } else if (exploreSortMode === "most_viewed") {
+        query = query.order("views", { ascending: false });
+      } else {
+        // "all" and "trending" default to recent
+        query = query.order("submitted_at", { ascending: false });
+      }
+
+      // Apply search filter
+      if (exploreSearchQuery) {
+        query = query.or(
+          `campaign_name.ilike.%${exploreSearchQuery}%,username.ilike.%${exploreSearchQuery}%`,
+        );
+      }
+
+      const result = await withSupabaseRetry(async () => query);
+      const rows = (Array.isArray(result) ? result : []) as Record<
+        string,
+        unknown
+      >[];
+
+      const clips: ExploreClip[] = rows.map((row) => {
+        const campaign = row.campaigns as Record<string, unknown> | null;
+        const gameCategory = (campaign?.game_category as string[]) || [];
+        return {
+          id: row.id as string,
+          campaignId: row.campaign_id as string,
+          campaignName: row.campaign_name as string,
+          gameName: gameCategory[0] || "Unknown",
+          creatorUsername: row.username as string,
+          videoUrl: row.video_url as string,
+          thumbnailUrl: (campaign?.thumbnail as string) || undefined,
+          platform: row.platform as SocialPlatform,
+          viewCount: Number(row.views) || 0,
+          reactions: {},
+          createdAt: row.submitted_at as string,
+        };
+      });
+
+      set({
+        exploreClips: reset ? clips : [...exploreClips, ...clips],
+        exploreHasMore: clips.length >= limit,
+        exploreLoading: false,
+      });
+    } catch (err) {
+      logError("fetchExploreClips", err);
+      set({ exploreLoading: false });
+    }
+  },
+
+  addReaction: (clipId: string, reaction: GamingReaction) => {
+    const { exploreClips } = get();
+    set({
+      exploreClips: exploreClips.map((clip) => {
+        if (clip.id !== clipId) return clip;
+        const current = clip.reactions[reaction] ?? 0;
+        return {
+          ...clip,
+          reactions: { ...clip.reactions, [reaction]: current + 1 },
+        };
+      }),
+    });
+  },
+
+  // ── Challenges ──
+
+  fetchChallenges: async () => {
+    try {
+      const supabase = getClient();
+      const result = await withSupabaseRetry(async () =>
+        supabase
+          .from("challenges")
+          .select("*")
+          .order("created_at", { ascending: false }),
+      );
+
+      const rows = (Array.isArray(result) ? result : []) as Record<
+        string,
+        unknown
+      >[];
+
+      const challenges: Challenge[] = rows.map((row) => ({
+        id: row.id as string,
+        title: row.title as string,
+        description: (row.description as string) || "",
+        type: row.type as ChallengeType,
+        status: row.status as ChallengeStatus,
+        target: Number(row.target) || 0,
+        rewardXp: Number(row.reward_xp) || 0,
+        gameFilter: (row.game_filter as string) || undefined,
+        startDate: row.start_date
+          ? new Date(row.start_date as string).toISOString().split("T")[0]
+          : "",
+        endDate: row.end_date
+          ? new Date(row.end_date as string).toISOString().split("T")[0]
+          : "",
+        createdAt: row.created_at
+          ? new Date(row.created_at as string).toISOString().split("T")[0]
+          : "",
+      }));
+
+      set({ challenges });
+    } catch (err) {
+      logError("fetchChallenges", err);
+    }
+  },
+
+  fetchChallengeProgress: async (userId: string) => {
+    try {
+      const supabase = getClient();
+      const result = await withSupabaseRetry(async () =>
+        supabase.from("challenge_progress").select("*").eq("user_id", userId),
+      );
+
+      const rows = (Array.isArray(result) ? result : []) as Record<
+        string,
+        unknown
+      >[];
+
+      const challengeProgress: ChallengeProgress[] = rows.map((row) => ({
+        challengeId: row.challenge_id as string,
+        userId: row.user_id as string,
+        progress: Number(row.progress) || 0,
+        completed: (row.completed as boolean) || false,
+        completedAt: (row.completed_at as string) || undefined,
+      }));
+
+      set({ challengeProgress });
+    } catch (err) {
+      logError("fetchChallengeProgress", err);
+    }
+  },
+
+  createChallenge: async (data) => {
+    const id = `ch_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    const newChallenge: Challenge = {
+      ...data,
+      id,
+      status: "active",
+      createdAt: now(),
+    };
+
+    // Optimistic: add immediately
+    const prev = get().challenges;
+    set({ challenges: [newChallenge, ...prev] });
+    toast("success", "Challenge created");
+
+    try {
+      const supabase = getClient();
+      await withSupabaseRetry(async () =>
+        supabase.from("challenges").insert({
+          id,
+          title: data.title,
+          description: data.description,
+          type: data.type,
+          target: data.target,
+          reward_xp: data.rewardXp,
+          game_filter: data.gameFilter || null,
+          start_date: data.startDate,
+          end_date: data.endDate,
+          status: "active",
+          created_at: newChallenge.createdAt,
+        }),
+      );
+    } catch (err) {
+      // Revert on failure
+      set({ challenges: prev });
+      logError("createChallenge", err);
+      toast("error", "Failed to create challenge");
+    }
+  },
+
+  updateChallenge: async (id, data) => {
+    const prev = get().challenges;
+    const updated = prev.map((c) => (c.id === id ? { ...c, ...data } : c));
+
+    // Optimistic: update immediately
+    set({ challenges: updated });
+    toast("success", "Challenge updated");
+
+    try {
+      const supabase = getClient();
+      const updatePayload: Record<string, unknown> = {};
+      if (data.title !== undefined) updatePayload.title = data.title;
+      if (data.description !== undefined)
+        updatePayload.description = data.description;
+      if (data.type !== undefined) updatePayload.type = data.type;
+      if (data.target !== undefined) updatePayload.target = data.target;
+      if (data.rewardXp !== undefined) updatePayload.reward_xp = data.rewardXp;
+      if (data.gameFilter !== undefined)
+        updatePayload.game_filter = data.gameFilter;
+      if (data.startDate !== undefined)
+        updatePayload.start_date = data.startDate;
+      if (data.endDate !== undefined) updatePayload.end_date = data.endDate;
+      if (data.status !== undefined) updatePayload.status = data.status;
+
+      await withSupabaseRetry(async () =>
+        supabase.from("challenges").update(updatePayload).eq("id", id),
+      );
+    } catch (err) {
+      // Revert on failure
+      set({ challenges: prev });
+      logError("updateChallenge", err);
+      toast("error", "Failed to update challenge");
+    }
+  },
+
+  deleteChallenge: async (id) => {
+    const prev = get().challenges;
+
+    // Optimistic: remove immediately
+    set({ challenges: prev.filter((c) => c.id !== id) });
+    toast("success", "Challenge deleted");
+
+    try {
+      const supabase = getClient();
+      await withSupabaseRetry(async () =>
+        supabase.from("challenges").delete().eq("id", id),
+      );
+    } catch (err) {
+      // Revert on failure
+      set({ challenges: prev });
+      logError("deleteChallenge", err);
+      toast("error", "Failed to delete challenge");
     }
   },
 }));

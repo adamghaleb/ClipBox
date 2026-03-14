@@ -21,7 +21,7 @@ import {
 import { cn } from "@/lib/utils";
 import { mockCampaigns } from "@/lib/mock-data";
 import {
-  useAppStore,
+  usePersistedAppStore,
   useRecentlyViewedStore,
   type UserRole,
 } from "@/lib/store";
@@ -102,8 +102,8 @@ export function CommandPalette() {
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const router = useRouter();
-  const userRole = useAppStore((s) => s.userRole);
-  const recentPages = useAppStore((s) => s.recentPages);
+  const userRole = usePersistedAppStore((s) => s.userRole);
+  const recentPages = usePersistedAppStore((s) => s.recentPages);
   const recentCampaigns = useRecentlyViewedStore((s) => s.recentCampaigns);
 
   // ─── Build command items ─────────────────────────────────────────────────
@@ -112,17 +112,19 @@ export function CommandPalette() {
     const items: CommandItem[] = [];
 
     // Recent pages
-    recentPages.slice(0, 5).forEach((page) => {
-      items.push({
-        id: `recent-${page.href}`,
-        label: page.label,
-        description: page.href,
-        category: "recent",
-        icon: <Clock className="h-4 w-4" />,
-        action: () => router.push(page.href),
-        keywords: [page.label, page.href],
+    recentPages
+      .slice(0, 5)
+      .forEach((page: { href: string; label: string; visitedAt: string }) => {
+        items.push({
+          id: `recent-${page.href}`,
+          label: page.label,
+          description: page.href,
+          category: "recent",
+          icon: <Clock className="h-4 w-4" />,
+          action: () => router.push(page.href),
+          keywords: [page.label, page.href],
+        });
       });
-    });
 
     // Recent campaigns as recent items
     recentCampaigns.slice(0, 3).forEach((campaign) => {

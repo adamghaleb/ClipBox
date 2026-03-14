@@ -3,6 +3,8 @@
 import { useState, useEffect } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import { Search, Command } from "lucide-react";
+import { CelebrationRenderer } from "@/components/celebrations";
+import { useCelebrations } from "@/hooks/use-celebrations";
 import {
   LayoutDashboard,
   Megaphone,
@@ -74,6 +76,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const { ready } = useProtectedRoute();
   const addRecentPage = usePersistedAppStore((s) => s.addRecentPage);
+  const { activeCelebration, closeCelebration, prefersReducedMotion } =
+    useCelebrations();
 
   // Track recent pages
   useEffect(() => {
@@ -136,6 +140,12 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         </div>
       }
     >
+      {/* Celebration overlay (renders above everything) */}
+      <CelebrationRenderer
+        celebration={activeCelebration}
+        onClose={closeCelebration}
+        prefersReducedMotion={prefersReducedMotion}
+      />
       <CommandPalette />
       {children}
     </DashboardLayout>

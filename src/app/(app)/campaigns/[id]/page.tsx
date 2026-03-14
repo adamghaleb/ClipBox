@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { useParams } from "next/navigation";
+import { useParams, usePathname } from "next/navigation";
 import { useRealtimeSubmissions } from "@/hooks/use-realtime";
 import Link from "next/link";
 import { mockCampaigns, mockTopClips } from "@/lib/mock-data";
@@ -24,6 +24,8 @@ import { Button } from "@/components/ui/button";
 import { DisabledTooltip } from "@/components/ui/disabled-tooltip";
 import { Progress } from "@/components/ui/progress";
 import { PlatformIcon, PlatformIconRow } from "@/components/ui/platform-icon";
+import { ContextualTooltip } from "@/components/onboarding/contextual-tooltip";
+import { useOnboardingTips } from "@/hooks/use-onboarding-tips";
 import type { TopClip } from "@/types";
 import { FaqAccordionItem } from "@/components/campaigns/campaign-faq-accordion-item";
 import { ContentLinkIcon } from "@/components/campaigns/campaign-content-link-icon";
@@ -97,11 +99,22 @@ const campaignStatusToStatusType: Record<string, StatusType> = {
 
 export default function CampaignDetailPage() {
   const params = useParams();
+  const pathname = usePathname();
   const campaignId = params.id as string;
   const addRecentCampaign = useRecentlyViewedStore((s) => s.addRecentCampaign);
 
   // Subscribe to realtime submission updates for this campaign
   useRealtimeSubmissions(campaignId);
+
+  const { getActiveTip, dismissTip, dismissAllTips, recordVisit } =
+    useOnboardingTips();
+
+  // Record page visit for progressive tip schedule
+  useEffect(() => {
+    recordVisit(pathname);
+  }, [pathname, recordVisit]);
+
+  const activeTip = getActiveTip(pathname);
 
   const campaign = mockCampaigns.find((c) => c.id === campaignId);
 
@@ -461,7 +474,17 @@ export default function CampaignDetailPage() {
 
             {/* Reminders */}
             {campaign.requirements.length > 0 && (
-              <div className="rounded-2xl border border-border bg-bg-card p-6">
+              <div className="relative rounded-2xl border border-border bg-bg-card p-6">
+                {/* Contextual tooltip for requirements */}
+                {activeTip?.id === "campaign-detail-requirements" && (
+                  <ContextualTooltip
+                    tip={activeTip}
+                    onDismiss={dismissTip}
+                    onDismissAll={dismissAllTips}
+                    position="top"
+                    className="right-0"
+                  />
+                )}
                 <SectionHeading icon={AlertCircle}>Reminders</SectionHeading>
                 <ul className="flex flex-col gap-2.5">
                   {campaign.requirements.map((req, i) => (

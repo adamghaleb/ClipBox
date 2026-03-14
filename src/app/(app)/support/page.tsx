@@ -5,6 +5,7 @@ import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import type { BadgeVariant, StatusType } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { SupportEmpty } from "@/components/empty-states";
 import { DirtyIndicator } from "@/components/ui/dirty-indicator";
 import { UnsavedChangesDialog } from "@/components/ui/unsaved-changes-dialog";
 import { DraftBanner } from "@/components/ui/draft-banner";
@@ -303,11 +304,7 @@ export default function SupportPage() {
         </div>
 
         {tickets.length === 0 ? (
-          <div className="px-5 pb-5">
-            <p className="text-sm text-text-muted">
-              You have no support tickets yet.
-            </p>
-          </div>
+          <SupportEmpty />
         ) : (
           <div className="divide-y divide-border">
             {tickets.map((ticket) => {

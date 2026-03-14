@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { ClipBoxLogo } from "@/components/ui/clipbox-logo";
 import { useDB } from "@/lib/supabase/db";
+import { useCelebrations } from "@/hooks/use-celebrations";
 import type { OnboardingData, OnboardingStep } from "@/types";
 import {
   slideVariants,
@@ -27,6 +28,7 @@ import { useFormAutosave } from "@/hooks/use-form-autosave";
 // ─── Component ───────────────────────────────────────────────────────────────
 
 export default function OnboardingPage() {
+  const { triggerMilestone } = useCelebrations();
   const [step, setStep] = useState<OnboardingStep>(1);
   const [direction, setDirection] = useState(1);
   const [otherGameNiche, setOtherGameNiche] = useState("");
@@ -224,6 +226,7 @@ export default function OnboardingPage() {
       useDB.getState().completeOnboarding(payload);
       clearDraft();
       setCompleted(true);
+      triggerMilestone("onboarding-complete");
       return;
     }
 

@@ -1,11 +1,15 @@
 "use client";
 
 import { useState, useMemo, useEffect, Suspense } from "react";
+import { usePathname } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import { useDB } from "@/lib/supabase/db";
-import { cn, formatTimeAgo } from "@/lib/utils";
+import { cn, formatCurrency, formatTimeAgo } from "@/lib/utils";
 import { CampaignCard } from "@/components/campaigns/campaign-card";
 import { CampaignDetailDrawer } from "@/components/campaigns/campaign-detail-drawer";
+import { CampaignsNoResults } from "@/components/empty-states";
+import { ContextualTooltip } from "@/components/onboarding/contextual-tooltip";
+import { useOnboardingTips } from "@/hooks/use-onboarding-tips";
 import { Badge } from "@/components/ui/badge";
 import { useRecentlyViewedStore } from "@/lib/store";
 import { useUrlFilters } from "@/hooks/use-url-filters";
@@ -156,6 +160,15 @@ const FILTER_DEFAULTS = {
 // ─── Inner Page (needs Suspense for useSearchParams) ──────────────────────
 
 function CampaignsPageInner() {
+  const pathname = usePathname();
+  const { getActiveTip, dismissTip, dismissAllTips, recordVisit } =
+    useOnboardingTips();
+
+  // Record page visit for progressive tip schedule
+  useEffect(() => {
+    recordVisit(pathname);
+  }, [pathname, recordVisit]);
+
   // Store data
   const campaigns = useDB((s) => s.campaigns);
   const currentUser = useDB((s) => s.currentUser);
@@ -433,6 +446,17 @@ function CampaignsPageInner() {
             />
           </div>
 
+          {/* Contextual tooltip for filters */}
+          {getActiveTip(pathname)?.id === "campaigns-filters" && (
+            <ContextualTooltip
+              tip={getActiveTip(pathname)}
+              onDismiss={dismissTip}
+              onDismissAll={dismissAllTips}
+              position="bottom"
+              className="right-0"
+            />
+          )}
+
           {/* Platform pills */}
           <div className="flex flex-wrap items-center gap-2">
             <span className="mr-1 text-xs font-medium text-text-muted">
@@ -543,24 +567,24 @@ function CampaignsPageInner() {
             ))}
           </div>
         ) : (
-          <div className="flex flex-col items-center justify-center rounded-2xl border border-border bg-bg-card py-16">
-            <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-bg-elevated">
-              <Search className="h-5 w-5 text-text-muted" />
-            </div>
-            <p className="text-sm font-medium text-text-primary">
-              No campaigns found
-            </p>
-            <p className="mt-1 text-xs text-text-secondary">
-              Try adjusting your filters or search query.
-            </p>
-            {hasAnyFilters && (
-              <button
-                onClick={() => clearFilters()}
-                className="mt-3 text-sm font-medium text-brand transition-colors hover:text-brand-light"
-              >
-                Clear all filters
-              </button>
-            )}
+          <div className="rounded-2xl border border-border bg-bg-card">
+            <CampaignsNoResults
+              hasFilters={hasFilters}
+              onClearFilters={() => clearFilters()}
+              popularCampaigns={campaigns
+                .filter((c) => c.status === "ACTIVE")
+                .sort((a, b) => b.totalCreators - a.totalCreators)
+                .slice(0, 3)
+                .map((c) => ({
+                  id: c.id,
+                  name: c.name,
+                  cpm: formatCurrency(c.cpmRate),
+                }))}
+              onCampaignClick={(id) => {
+                const campaign = campaigns.find((c) => c.id === id);
+                if (campaign) openDrawer(campaign);
+              }}
+            />
           </div>
         )}
         {/* Pagination */}
