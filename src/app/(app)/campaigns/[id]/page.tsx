@@ -1,6 +1,5 @@
 "use client";
 
-import { useState } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
 import { mockCampaigns, mockTopClips } from "@/lib/mock-data";
@@ -21,7 +20,9 @@ import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { PlatformIcon, PlatformIconRow } from "@/components/ui/platform-icon";
 import type { TopClip } from "@/types";
-import { AnimatePresence, motion } from "framer-motion";
+import { FaqAccordionItem } from "@/components/campaigns/campaign-faq-accordion-item";
+import { ContentLinkIcon } from "@/components/campaigns/campaign-content-link-icon";
+import { SectionHeading } from "@/components/campaigns/campaign-section-heading";
 import {
   ArrowLeft,
   Clock,
@@ -33,90 +34,13 @@ import {
   Hash,
   Link2,
   HelpCircle,
-  ChevronDown,
   ExternalLink,
   Play,
   Eye,
   Lock,
   Users,
   FileText,
-  FolderOpen,
-  Video,
 } from "lucide-react";
-
-// ─── FAQ Accordion Item ────────────────────────────────────────────────────────
-
-function FaqAccordionItem({
-  question,
-  answer,
-}: {
-  question: string;
-  answer: string;
-}) {
-  const [open, setOpen] = useState(false);
-
-  return (
-    <div className="border-b border-border last:border-b-0">
-      <button
-        onClick={() => setOpen(!open)}
-        className="flex w-full items-center justify-between gap-3 py-3.5 text-left text-sm font-medium text-text-primary transition-colors hover:text-white"
-      >
-        <span>{question}</span>
-        <ChevronDown
-          className={cn(
-            "h-4 w-4 shrink-0 text-text-muted transition-transform duration-200",
-            open && "rotate-180",
-          )}
-        />
-      </button>
-      <AnimatePresence initial={false}>
-        {open && (
-          <motion.div
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: "auto", opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            transition={{ duration: 0.2, ease: "easeInOut" }}
-            className="overflow-hidden"
-          >
-            <p className="pb-4 text-sm leading-relaxed text-text-secondary">
-              {answer}
-            </p>
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </div>
-  );
-}
-
-// ─── Content Link Icon ─────────────────────────────────────────────────────────
-
-function ContentLinkIcon({ linkType }: { linkType: string }) {
-  const lower = linkType.toLowerCase();
-  if (lower.includes("youtube") || lower.includes("video"))
-    return <Video className="h-4 w-4 text-status-red" />;
-  if (lower.includes("drive") || lower.includes("folder"))
-    return <FolderOpen className="h-4 w-4 text-status-amber" />;
-  if (lower.includes("doc") || lower.includes("text"))
-    return <FileText className="h-4 w-4 text-status-blue" />;
-  return <Link2 className="h-4 w-4 text-text-muted" />;
-}
-
-// ─── Section Heading ───────────────────────────────────────────────────────────
-
-function SectionHeading({
-  icon: Icon,
-  children,
-}: {
-  icon: React.ElementType;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="mb-4 flex items-center gap-2">
-      <Icon className="h-5 w-5 text-text-muted" />
-      <h3 className="text-base font-semibold text-text-primary">{children}</h3>
-    </div>
-  );
-}
 
 // ─── Top Clip Card ─────────────────────────────────────────────────────────────
 

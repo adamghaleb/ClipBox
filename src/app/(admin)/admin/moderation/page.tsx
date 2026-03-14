@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { useDB } from "@/lib/supabase/db";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -28,6 +28,8 @@ export default function ModerationPage() {
   const getAllFlaggedSubmissions = useDB((s) => s.getAllFlaggedSubmissions);
   const approveSubmission = useDB((s) => s.approveSubmission);
   const rejectSubmission = useDB((s) => s.rejectSubmission);
+  const bulkApproveSubmissions = useDB((s) => s.bulkApproveSubmissions);
+  const bulkRejectSubmissions = useDB((s) => s.bulkRejectSubmissions);
   const users = useDB((s) => s.users);
 
   const reviewQueue = getAllPendingSubmissions();
@@ -37,6 +39,109 @@ export default function ModerationPage() {
   const [rejectingId, setRejectingId] = useState<string | null>(null);
   const [selectedReason, setSelectedReason] = useState("");
   const [customReason, setCustomReason] = useState("");
+
+  // Bulk selection state
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [bulkRejectMode, setBulkRejectMode] = useState(false);
+  const [bulkReason, setBulkReason] = useState("");
+  const [bulkCustomReason, setBulkCustomReason] = useState("");
+  const [bulkProcessing, setBulkProcessing] = useState(false);
+
+  // Clear selection when queue changes (items get approved/rejected)
+  useEffect(() => {
+    setSelectedIds((prev) => {
+      const queueIds = new Set(reviewQueue.map((s) => s.id));
+      const next = new Set<string>();
+      for (const id of prev) {
+        if (queueIds.has(id)) next.add(id);
+      }
+      if (next.size === prev.size) return prev;
+      return next;
+    });
+  }, [reviewQueue]);
+
+  // Clear bulk selection when switching tabs
+  useEffect(() => {
+    setSelectedIds(new Set());
+    setBulkRejectMode(false);
+  }, [activeTab]);
+
+  const selectedCount = selectedIds.size;
+  const allSelected =
+    reviewQueue.length > 0 && selectedCount === reviewQueue.length;
+
+  function toggleSelect(id: string) {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) {
+        next.delete(id);
+      } else {
+        next.add(id);
+      }
+      return next;
+    });
+  }
+
+  function toggleSelectAll() {
+    if (allSelected) {
+      setSelectedIds(new Set());
+    } else {
+      setSelectedIds(new Set(reviewQueue.map((s) => s.id)));
+    }
+  }
+
+  const handleBulkApprove = useCallback(async () => {
+    if (selectedCount === 0 || bulkProcessing) return;
+    setBulkProcessing(true);
+    const ids = Array.from(selectedIds);
+    await bulkApproveSubmissions(ids);
+    setSelectedIds(new Set());
+    setBulkProcessing(false);
+  }, [selectedIds, selectedCount, bulkProcessing, bulkApproveSubmissions]);
+
+  const handleBulkRejectConfirm = useCallback(async () => {
+    if (selectedCount === 0 || bulkProcessing) return;
+    const reason =
+      bulkReason === "Custom reason" ? bulkCustomReason : bulkReason;
+    if (!reason) return;
+
+    setBulkProcessing(true);
+    const ids = Array.from(selectedIds);
+    await bulkRejectSubmissions(ids, reason);
+    setSelectedIds(new Set());
+    setBulkRejectMode(false);
+    setBulkReason("");
+    setBulkCustomReason("");
+    setBulkProcessing(false);
+  }, [
+    selectedIds,
+    selectedCount,
+    bulkProcessing,
+    bulkReason,
+    bulkCustomReason,
+    bulkRejectSubmissions,
+  ]);
+
+  // Keyboard shortcuts: 'a' to approve selected, 'r' to reject selected
+  useEffect(() => {
+    function handleKeyDown(e: KeyboardEvent) {
+      // Don't fire when typing in inputs or selects
+      const tag = (e.target as HTMLElement).tagName;
+      if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") return;
+      if (activeTab !== "review" || selectedCount === 0) return;
+
+      if (e.key === "a" && !bulkRejectMode) {
+        e.preventDefault();
+        handleBulkApprove();
+      } else if (e.key === "r" && !bulkRejectMode) {
+        e.preventDefault();
+        setBulkRejectMode(true);
+      }
+    }
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [activeTab, selectedCount, bulkRejectMode, handleBulkApprove]);
 
   function getApprovalRate(username: string) {
     const user = users.find((u) => u.username === username);
@@ -113,15 +218,146 @@ export default function ModerationPage() {
       {/* Video Review Queue */}
       {activeTab === "review" && (
         <Card>
-          <div className="px-5 pt-5 pb-3">
+          <div className="px-5 pt-5 pb-3 flex items-center justify-between">
             <h2 className="text-lg font-semibold text-text-primary">
               Pending Submissions
             </h2>
+            {selectedCount > 0 && (
+              <span className="text-xs text-text-muted">
+                Press{" "}
+                <kbd className="rounded border border-border bg-bg-elevated px-1.5 py-0.5 text-[10px] font-mono">
+                  a
+                </kbd>{" "}
+                to approve
+                {" / "}
+                <kbd className="rounded border border-border bg-bg-elevated px-1.5 py-0.5 text-[10px] font-mono">
+                  r
+                </kbd>{" "}
+                to reject
+              </span>
+            )}
           </div>
+
+          {/* Bulk Actions Bar */}
+          {selectedCount > 0 && (
+            <div className="mx-5 mb-3 flex items-center gap-3 rounded-xl border border-brand/20 bg-brand/5 px-4 py-3">
+              <span className="text-sm font-medium text-text-primary">
+                {selectedCount} selected
+              </span>
+              <div className="ml-auto flex items-center gap-2">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  disabled={bulkProcessing}
+                  onClick={handleBulkApprove}
+                  className="text-status-green hover:text-status-green hover:bg-status-green-bg"
+                >
+                  Approve Selected ({selectedCount})
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  disabled={bulkProcessing}
+                  onClick={() => setBulkRejectMode(true)}
+                  className="text-status-red hover:text-status-red hover:bg-status-red-bg"
+                >
+                  Reject Selected ({selectedCount})
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setSelectedIds(new Set())}
+                  className="text-text-muted"
+                >
+                  Clear
+                </Button>
+              </div>
+            </div>
+          )}
+
+          {/* Bulk Rejection Reason Panel */}
+          {bulkRejectMode && selectedCount > 0 && (
+            <div className="mx-5 mb-3 rounded-xl border border-status-red/20 bg-status-red-bg/30 p-4">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+                <div className="flex-1 space-y-3">
+                  <div>
+                    <label
+                      htmlFor="bulk-rejection-reason"
+                      className="mb-1.5 block text-sm font-medium text-text-secondary"
+                    >
+                      Rejection Reason for {selectedCount} submission
+                      {selectedCount === 1 ? "" : "s"}
+                    </label>
+                    <select
+                      id="bulk-rejection-reason"
+                      value={bulkReason}
+                      onChange={(e) => setBulkReason(e.target.value)}
+                      className="w-full bg-bg-elevated border border-border rounded-xl px-4 py-2.5 text-text-primary focus:border-brand focus:outline-none transition-colors appearance-none"
+                    >
+                      <option value="" disabled>
+                        Select a reason...
+                      </option>
+                      {rejectionReasons.map((reason) => (
+                        <option key={reason} value={reason}>
+                          {reason}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  {bulkReason === "Custom reason" && (
+                    <input
+                      type="text"
+                      value={bulkCustomReason}
+                      onChange={(e) => setBulkCustomReason(e.target.value)}
+                      placeholder="Enter custom rejection reason..."
+                      className="w-full bg-bg-elevated border border-border rounded-xl px-4 py-2.5 text-text-primary placeholder:text-text-muted focus:border-brand focus:outline-none transition-colors"
+                    />
+                  )}
+                </div>
+                <div className="flex gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      setBulkRejectMode(false);
+                      setBulkReason("");
+                      setBulkCustomReason("");
+                    }}
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    variant="danger"
+                    size="sm"
+                    disabled={
+                      bulkProcessing ||
+                      !bulkReason ||
+                      (bulkReason === "Custom reason" && !bulkCustomReason)
+                    }
+                    onClick={handleBulkRejectConfirm}
+                  >
+                    Reject {selectedCount} Submission
+                    {selectedCount === 1 ? "" : "s"}
+                  </Button>
+                </div>
+              </div>
+            </div>
+          )}
+
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-border text-left">
+                  <th className="whitespace-nowrap px-5 py-3 w-10">
+                    <input
+                      type="checkbox"
+                      checked={allSelected}
+                      onChange={toggleSelectAll}
+                      disabled={reviewQueue.length === 0}
+                      className="h-4 w-4 rounded border-border text-brand accent-brand cursor-pointer"
+                      aria-label="Select all submissions"
+                    />
+                  </th>
                   <th className="whitespace-nowrap px-5 py-3 font-medium text-text-secondary">
                     Video
                   </th>
@@ -145,11 +381,23 @@ export default function ModerationPage() {
               <tbody>
                 {reviewQueue.map((sub) => {
                   const approvalRate = getApprovalRate(sub.username);
+                  const isSelected = selectedIds.has(sub.id);
                   return (
                     <tr
                       key={sub.id}
-                      className="border-b border-border last:border-0 transition-colors hover:bg-brand/[0.03]"
+                      className={`border-b border-border last:border-0 transition-colors ${
+                        isSelected ? "bg-brand/[0.06]" : "hover:bg-brand/[0.03]"
+                      }`}
                     >
+                      <td className="whitespace-nowrap px-5 py-4 w-10">
+                        <input
+                          type="checkbox"
+                          checked={isSelected}
+                          onChange={() => toggleSelect(sub.id)}
+                          className="h-4 w-4 rounded border-border text-brand accent-brand cursor-pointer"
+                          aria-label={`Select submission by ${sub.username}`}
+                        />
+                      </td>
                       <td className="whitespace-nowrap px-5 py-4">
                         <div className="flex items-center gap-2">
                           <PlatformIcon platform={sub.platform} />
@@ -219,7 +467,7 @@ export default function ModerationPage() {
                 {reviewQueue.length === 0 && (
                   <tr>
                     <td
-                      colSpan={6}
+                      colSpan={7}
                       className="px-5 py-12 text-center text-text-muted"
                     >
                       No pending submissions. Queue is clear.
@@ -230,7 +478,7 @@ export default function ModerationPage() {
             </table>
           </div>
 
-          {/* Rejection Reason Modal */}
+          {/* Rejection Reason Modal (single item) */}
           {rejectingId && (
             <div className="border-t border-border bg-bg-elevated p-5">
               <div className="flex flex-col gap-3 sm:flex-row sm:items-end">

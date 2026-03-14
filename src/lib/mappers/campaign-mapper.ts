@@ -104,7 +104,8 @@ export function mapStoreSubmissionToUI(
     flagReason: submission.flagReason,
     viewCount: submission.views,
     estimatedEarnings: submission.estimatedEarnings,
-    paidOut: submission.status === "APPROVED" ? submission.estimatedEarnings : 0,
+    paidOut:
+      submission.status === "APPROVED" ? submission.estimatedEarnings : 0,
   };
 }
 

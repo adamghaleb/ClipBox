@@ -89,7 +89,14 @@ export default function OnboardingPage() {
         showOtherDiscovery,
         otherDiscovery,
       ),
-    [step, data, showOtherGame, otherGameNiche, showOtherDiscovery, otherDiscovery],
+    [
+      step,
+      data,
+      showOtherGame,
+      otherGameNiche,
+      showOtherDiscovery,
+      otherDiscovery,
+    ],
   );
 
   // ─── Navigation ──────────────────────────────────────────────────────────
@@ -120,7 +127,10 @@ export default function OnboardingPage() {
     }
 
     if (step === 6 && showOtherDiscovery && otherDiscovery.trim()) {
-      setData((prev) => ({ ...prev, acquisitionSource: otherDiscovery.trim() }));
+      setData((prev) => ({
+        ...prev,
+        acquisitionSource: otherDiscovery.trim(),
+      }));
     }
 
     if (step === TOTAL_STEPS) {
@@ -195,9 +205,13 @@ export default function OnboardingPage() {
               onSocialLinkChange={handleSocialLinkChange}
               onToggleOtherGame={() => setShowOtherGame(!showOtherGame)}
               onOtherGameChange={setOtherGameNiche}
-              onToggleOtherDiscovery={() => setShowOtherDiscovery(!showOtherDiscovery)}
+              onToggleOtherDiscovery={() =>
+                setShowOtherDiscovery(!showOtherDiscovery)
+              }
               onOtherDiscoveryChange={setOtherDiscovery}
-              onClearAcquisition={() => setData((p) => ({ ...p, acquisitionSource: "" }))}
+              onClearAcquisition={() =>
+                setData((p) => ({ ...p, acquisitionSource: "" }))
+              }
               onSkipSocial={goNext}
             />
           </motion.div>

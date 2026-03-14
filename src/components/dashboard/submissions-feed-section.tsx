@@ -31,9 +31,7 @@ export function SubmissionsFeedSection({
   return (
     <div className="mb-8">
       <div className="flex items-center justify-between mb-4">
-        <h2 className="text-lg font-semibold text-text-primary">
-          Submissions
-        </h2>
+        <h2 className="text-lg font-semibold text-text-primary">Submissions</h2>
         <Badge variant="gray">{submissions.length} total</Badge>
       </div>
 

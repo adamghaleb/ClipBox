@@ -10,6 +10,8 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { PlatformIcon } from "@/components/ui/platform-icon";
 import { formatNumber, formatTimeAgo, formatCurrency } from "@/lib/utils";
+import { usePagination } from "@/hooks/use-pagination";
+import { PaginationControls } from "@/components/ui/pagination-controls";
 
 type FilterTab = "ALL" | SubmissionStatus;
 
@@ -63,6 +65,8 @@ export default function SubmissionsPage() {
     activeTab === "ALL"
       ? userSubmissions
       : userSubmissions.filter((s) => s.status === activeTab);
+
+  const pagination = usePagination(filteredSubmissions, 10);
 
   function getCampaignName(campaignId: string): string {
     const campaign = campaigns.find((c) => c.id === campaignId);
@@ -127,7 +131,7 @@ export default function SubmissionsPage() {
         </div>
 
         {/* Rows */}
-        {filteredSubmissions.map((submission) => {
+        {pagination.items.map((submission) => {
           const badge = statusBadgeMap[submission.status];
           return (
             <div
@@ -163,7 +167,7 @@ export default function SubmissionsPage() {
         })}
 
         {/* Empty State */}
-        {filteredSubmissions.length === 0 && (
+        {pagination.items.length === 0 && (
           <div className="flex flex-col items-center gap-4 px-4 py-16 text-center">
             <svg
               width="48"
@@ -203,6 +207,22 @@ export default function SubmissionsPage() {
           </div>
         )}
       </Card>
+
+      {/* Pagination */}
+      {pagination.totalPages > 1 && (
+        <div className="flex items-center justify-between">
+          <p className="text-xs text-text-muted">
+            Showing {(pagination.currentPage - 1) * 10 + 1}--
+            {Math.min(pagination.currentPage * 10, pagination.total)} of{" "}
+            {pagination.total}
+          </p>
+          <PaginationControls
+            currentPage={pagination.currentPage}
+            totalPages={pagination.totalPages}
+            onPageChange={pagination.goToPage}
+          />
+        </div>
+      )}
     </div>
   );
 }

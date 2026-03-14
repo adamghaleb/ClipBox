@@ -1,7 +1,7 @@
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { formatCurrency, formatTimeAgo } from "@/lib/utils";
-import { payoutStatusConfig } from "@/lib/constants/status-config";
+import { getPayoutStatusBadge } from "@/lib/status-config";
 import type { PayoutRecord } from "@/types";
 
 export interface PayoutHistoryProps {
@@ -32,8 +32,7 @@ export function PayoutHistory({ payouts }: PayoutHistoryProps) {
 
         {/* Rows */}
         {payouts.map((payout) => {
-          const config =
-            payoutStatusConfig[payout.status] || payoutStatusConfig.PENDING;
+          const config = getPayoutStatusBadge(payout.status);
           return (
             <div
               key={payout.id}
@@ -61,7 +60,11 @@ export function PayoutHistory({ payouts }: PayoutHistoryProps) {
                 <span className="text-text-muted text-xs">Stripe</span>
               </div>
               <div className="flex justify-end">
-                <Badge variant={config.variant}>{config.label}</Badge>
+                <Badge
+                  variant={config.color as "green" | "amber" | "red" | "gray"}
+                >
+                  {config.label}
+                </Badge>
               </div>
             </div>
           );

@@ -101,7 +101,11 @@ export function CampaignTopClips({
       <SectionHeading icon={Trophy} variant={variant}>
         Top Performing Clips
       </SectionHeading>
-      <div className={variant === "page" ? "flex flex-col gap-3" : "flex flex-col gap-2"}>
+      <div
+        className={
+          variant === "page" ? "flex flex-col gap-3" : "flex flex-col gap-2"
+        }
+      >
         {topClips.map((clip) => (
           <ClipCard key={clip.id} clip={clip} />
         ))}

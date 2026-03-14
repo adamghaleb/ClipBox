@@ -6,6 +6,7 @@
 import { create } from "zustand";
 import { createClient } from "./client";
 import { withSupabaseRetry } from "@/lib/retry";
+import { logError } from "@/lib/logger";
 import { useToastStore } from "@/hooks/use-toast";
 
 // Helper to show toasts from outside React components
@@ -421,6 +422,10 @@ function profilePayloadToRow(
   return row;
 }
 
+// ─── Pagination Constants ─────────────────────────────────
+
+const PAGE_SIZE = 50;
+
 // ─── Store Interface ──────────────────────────────────────
 
 type DBState = {
@@ -441,8 +446,18 @@ type DBState = {
   crmEntries: CrmEntry[];
   notifications: Notification[];
 
+  // Pagination metadata
+  submissionsTotalCount: number;
+  submissionsHasMore: boolean;
+  campaignsTotalCount: number;
+  campaignsHasMore: boolean;
+
   // Hydration
   hydrate: () => Promise<void>;
+
+  // Pagination — load next page of data
+  loadMoreSubmissions: () => Promise<void>;
+  loadMoreCampaigns: () => Promise<void>;
 
   // Auth (handled by Supabase Auth — these are kept for compatibility)
   login: (email: string, role?: UserRole) => void;
@@ -503,6 +518,21 @@ type DBState = {
     campaignId?: string,
   ) => Promise<void>;
 
+  // Campaign Management (owner)
+  updateCampaign: (
+    id: string,
+    data: Partial<
+      Pick<Campaign, "description" | "requirements" | "faq" | "contentLinks">
+    >,
+  ) => Promise<void>;
+  pauseCampaign: (id: string) => Promise<void>;
+  resumeCampaign: (id: string) => Promise<void>;
+  archiveCampaign: (id: string) => Promise<void>;
+
+  // Brand Approvals (admin)
+  approveBrand: (userId: string) => Promise<void>;
+  rejectBrand: (userId: string) => Promise<void>;
+
   // Admin
   updateUserStatus: (
     userId: string,
@@ -510,6 +540,8 @@ type DBState = {
   ) => Promise<void>;
   getAllPendingSubmissions: () => Submission[];
   getAllFlaggedSubmissions: () => Submission[];
+  bulkApproveSubmissions: (ids: string[]) => Promise<void>;
+  bulkRejectSubmissions: (ids: string[], reason: string) => Promise<void>;
 
   // Notifications
   addNotification: (title: string, message: string) => Promise<void>;
@@ -540,6 +572,12 @@ export const useDB = create<DBState>((set, get) => ({
   tickets: [],
   crmEntries: [],
   notifications: [],
+
+  // Pagination metadata
+  submissionsTotalCount: 0,
+  submissionsHasMore: false,
+  campaignsTotalCount: 0,
+  campaignsHasMore: false,
 
   // ── Hydrate ──
   hydrate: async () => {
@@ -575,17 +613,19 @@ export const useDB = create<DBState>((set, get) => ({
 
     const isAdmin = currentUser?.role === "admin";
 
-    // Build scoped queries based on role
+    // Build scoped queries based on role (paginated -- first PAGE_SIZE rows)
     const submissionsQuery = isAdmin
       ? supabase
           .from("submissions")
-          .select("*")
+          .select("*", { count: "exact" })
           .order("submitted_at", { ascending: false })
+          .range(0, PAGE_SIZE - 1)
       : supabase
           .from("submissions")
-          .select("*")
+          .select("*", { count: "exact" })
           .eq("user_id", authUser.id)
-          .order("submitted_at", { ascending: false });
+          .order("submitted_at", { ascending: false })
+          .range(0, PAGE_SIZE - 1);
 
     const membersQuery = isAdmin
       ? supabase.from("campaign_members").select("*")
@@ -617,9 +657,10 @@ export const useDB = create<DBState>((set, get) => ({
           .order("created_at", { ascending: false });
 
     // Fetch remaining data in parallel (with retry on server errors)
+    // campaignsResult and submissionsResult carry { data, count } for pagination
     const [
-      campaignsData,
-      submissionsData,
+      campaignsResult,
+      submissionsResult,
       membersData,
       payoutsData,
       ticketsData,
@@ -630,10 +671,14 @@ export const useDB = create<DBState>((set, get) => ({
       withSupabaseRetry(async () =>
         supabase
           .from("campaigns")
-          .select("*")
-          .order("created_at", { ascending: false }),
-      ).catch(() => []),
-      withSupabaseRetry(async () => submissionsQuery).catch(() => []),
+          .select("*", { count: "exact" })
+          .order("created_at", { ascending: false })
+          .range(0, PAGE_SIZE - 1),
+      ).catch(() => ({ data: [], count: 0 })),
+      withSupabaseRetry(async () => submissionsQuery).catch(() => ({
+        data: [],
+        count: 0,
+      })),
       withSupabaseRetry(async () => membersQuery).catch(() => []),
       withSupabaseRetry(async () => payoutsQuery).catch(() => []),
       withSupabaseRetry(async () => ticketsQuery).catch(() => []),
@@ -661,6 +706,23 @@ export const useDB = create<DBState>((set, get) => ({
         : Promise.resolve([]),
     ]);
 
+    // Extract data + counts from paginated results
+    type PaginatedRes = { data?: unknown[]; count?: number };
+    const cRaw = campaignsResult as PaginatedRes;
+    const sRaw = submissionsResult as PaginatedRes;
+    const campaignsRows = (
+      Array.isArray(cRaw) ? cRaw : (cRaw?.data ?? [])
+    ) as Record<string, unknown>[];
+    const campaignsTotal = Array.isArray(cRaw)
+      ? campaignsRows.length
+      : (cRaw?.count ?? campaignsRows.length);
+    const submissionsRows = (
+      Array.isArray(sRaw) ? sRaw : (sRaw?.data ?? [])
+    ) as Record<string, unknown>[];
+    const submissionsTotal = Array.isArray(sRaw)
+      ? submissionsRows.length
+      : (sRaw?.count ?? submissionsRows.length);
+
     set({
       hydrated: true,
       currentUser,
@@ -668,12 +730,12 @@ export const useDB = create<DBState>((set, get) => ({
       users: ((usersData as Record<string, unknown>[]) || []).map((r) =>
         profileToUser(r),
       ),
-      campaigns: ((campaignsData as Record<string, unknown>[]) || []).map((r) =>
-        campaignRowToEntity(r),
-      ),
-      submissions: ((submissionsData as Record<string, unknown>[]) || []).map(
-        (r) => submissionRowToEntity(r),
-      ),
+      campaigns: campaignsRows.map((r) => campaignRowToEntity(r)),
+      campaignsTotalCount: campaignsTotal,
+      campaignsHasMore: campaignsRows.length >= PAGE_SIZE,
+      submissions: submissionsRows.map((r) => submissionRowToEntity(r)),
+      submissionsTotalCount: submissionsTotal,
+      submissionsHasMore: submissionsRows.length >= PAGE_SIZE,
       campaignMembers: ((membersData as Record<string, unknown>[]) || []).map(
         (r) => memberRowToEntity(r),
       ),
@@ -690,6 +752,88 @@ export const useDB = create<DBState>((set, get) => ({
         (r) => notificationRowToEntity(r),
       ),
     });
+  },
+
+  // ── Load More (pagination) ──
+  loadMoreSubmissions: async () => {
+    const supabase = getClient();
+    const { currentUser, submissions, submissionsHasMore } = get();
+    if (!currentUser || !submissionsHasMore) return;
+    const isAdmin = currentUser.role === "admin";
+    const from = submissions.length;
+    const to = from + PAGE_SIZE - 1;
+
+    try {
+      const query = isAdmin
+        ? supabase
+            .from("submissions")
+            .select("*", { count: "exact" })
+            .order("submitted_at", { ascending: false })
+            .range(from, to)
+        : supabase
+            .from("submissions")
+            .select("*", { count: "exact" })
+            .eq("user_id", currentUser.id)
+            .order("submitted_at", { ascending: false })
+            .range(from, to);
+
+      const result = await withSupabaseRetry(async () => query);
+      type PaginatedRes = { data?: unknown[]; count?: number };
+      const raw = result as PaginatedRes;
+      const rows = (Array.isArray(raw) ? raw : (raw?.data ?? [])) as Record<
+        string,
+        unknown
+      >[];
+      const total = Array.isArray(raw)
+        ? submissions.length + rows.length
+        : (raw?.count ?? submissions.length + rows.length);
+
+      set((s) => ({
+        submissions: [
+          ...s.submissions,
+          ...rows.map((r) => submissionRowToEntity(r)),
+        ],
+        submissionsTotalCount: total,
+        submissionsHasMore: rows.length >= PAGE_SIZE,
+      }));
+    } catch (err) {
+      logError("loadMoreSubmissions", err);
+    }
+  },
+
+  loadMoreCampaigns: async () => {
+    const supabase = getClient();
+    const { campaigns, campaignsHasMore } = get();
+    if (!campaignsHasMore) return;
+    const from = campaigns.length;
+    const to = from + PAGE_SIZE - 1;
+
+    try {
+      const result = await withSupabaseRetry(async () =>
+        supabase
+          .from("campaigns")
+          .select("*", { count: "exact" })
+          .order("created_at", { ascending: false })
+          .range(from, to),
+      );
+      type PaginatedRes = { data?: unknown[]; count?: number };
+      const raw = result as PaginatedRes;
+      const rows = (Array.isArray(raw) ? raw : (raw?.data ?? [])) as Record<
+        string,
+        unknown
+      >[];
+      const total = Array.isArray(raw)
+        ? campaigns.length + rows.length
+        : (raw?.count ?? campaigns.length + rows.length);
+
+      set((s) => ({
+        campaigns: [...s.campaigns, ...rows.map((r) => campaignRowToEntity(r))],
+        campaignsTotalCount: total,
+        campaignsHasMore: rows.length >= PAGE_SIZE,
+      }));
+    } catch (err) {
+      logError("loadMoreCampaigns", err);
+    }
   },
 
   // ── Auth (no-ops — Supabase Auth handles login/register/logout) ──
@@ -751,7 +895,7 @@ export const useDB = create<DBState>((set, get) => ({
         users: s.users.map((u) => (u.id === currentUser.id ? currentUser : u)),
       }));
       toast("error", "Failed to save onboarding. Please try again.");
-      console.error("Failed to complete onboarding:", err);
+      logError("completeOnboarding", err);
     }
   },
 
@@ -791,7 +935,7 @@ export const useDB = create<DBState>((set, get) => ({
         ),
       });
       toast("error", "Failed to join campaign. Please try again.");
-      console.error("Failed to join campaign:", err);
+      logError("joinCampaign", err);
     }
   },
 
@@ -847,7 +991,7 @@ export const useDB = create<DBState>((set, get) => ({
           campaignMembers: [...s.campaignMembers, member],
         }));
         toast("error", "Failed to leave campaign. Please try again.");
-        console.error("Failed to leave campaign:", err);
+        logError("leaveCampaign", err);
       }
     }, UNDO_WINDOW + 200);
   },
@@ -885,7 +1029,7 @@ export const useDB = create<DBState>((set, get) => ({
     } catch (err) {
       set({ campaignMembers });
       toast("error", "Failed to apply to campaign. Please try again.");
-      console.error("Failed to apply to campaign:", err);
+      logError("applyCampaign", err);
     }
   },
 
@@ -902,6 +1046,173 @@ export const useDB = create<DBState>((set, get) => ({
 
   getCampaign: (id) => {
     return get().campaigns.find((c) => c.id === id || c.slug === id);
+  },
+
+  // ── Campaign Management (owner) ──
+  updateCampaign: async (id, data) => {
+    const campaign = get().campaigns.find((c) => c.id === id);
+    if (!campaign) return;
+
+    const updated = { ...campaign, ...data };
+
+    // Optimistic update
+    set((s) => ({
+      campaigns: s.campaigns.map((c) => (c.id === id ? updated : c)),
+    }));
+
+    const supabase = getClient();
+    const row: Record<string, unknown> = {};
+    if (data.description !== undefined) row.description = data.description;
+    if (data.requirements !== undefined) row.requirements = data.requirements;
+    if (data.faq !== undefined) row.faq = data.faq;
+    if (data.contentLinks !== undefined) row.content_links = data.contentLinks;
+
+    try {
+      await withSupabaseRetry(async () =>
+        supabase.from("campaigns").update(row).eq("id", id),
+      );
+      toast("success", "Campaign updated.");
+    } catch (err) {
+      // Revert
+      set((s) => ({
+        campaigns: s.campaigns.map((c) => (c.id === id ? campaign : c)),
+      }));
+      toast("error", "Failed to update campaign. Please try again.");
+      logError("updateCampaign", err);
+    }
+  },
+
+  pauseCampaign: async (id) => {
+    const campaign = get().campaigns.find((c) => c.id === id);
+    if (!campaign) return;
+
+    set((s) => ({
+      campaigns: s.campaigns.map((c) =>
+        c.id === id ? { ...c, status: "PAUSED" as const } : c,
+      ),
+    }));
+
+    const supabase = getClient();
+    try {
+      await withSupabaseRetry(async () =>
+        supabase.from("campaigns").update({ status: "PAUSED" }).eq("id", id),
+      );
+      toast("success", "Campaign paused.");
+    } catch (err) {
+      set((s) => ({
+        campaigns: s.campaigns.map((c) => (c.id === id ? campaign : c)),
+      }));
+      toast("error", "Failed to pause campaign. Please try again.");
+      logError("pauseCampaign", err);
+    }
+  },
+
+  resumeCampaign: async (id) => {
+    const campaign = get().campaigns.find((c) => c.id === id);
+    if (!campaign) return;
+
+    set((s) => ({
+      campaigns: s.campaigns.map((c) =>
+        c.id === id ? { ...c, status: "ACTIVE" as const } : c,
+      ),
+    }));
+
+    const supabase = getClient();
+    try {
+      await withSupabaseRetry(async () =>
+        supabase.from("campaigns").update({ status: "ACTIVE" }).eq("id", id),
+      );
+      toast("success", "Campaign resumed.");
+    } catch (err) {
+      set((s) => ({
+        campaigns: s.campaigns.map((c) => (c.id === id ? campaign : c)),
+      }));
+      toast("error", "Failed to resume campaign. Please try again.");
+      logError("resumeCampaign", err);
+    }
+  },
+
+  archiveCampaign: async (id) => {
+    const campaign = get().campaigns.find((c) => c.id === id);
+    if (!campaign) return;
+
+    set((s) => ({
+      campaigns: s.campaigns.map((c) =>
+        c.id === id ? { ...c, status: "ENDED" as const } : c,
+      ),
+    }));
+
+    const supabase = getClient();
+    try {
+      await withSupabaseRetry(async () =>
+        supabase.from("campaigns").update({ status: "ENDED" }).eq("id", id),
+      );
+      toast("success", "Campaign archived.");
+    } catch (err) {
+      set((s) => ({
+        campaigns: s.campaigns.map((c) => (c.id === id ? campaign : c)),
+      }));
+      toast("error", "Failed to archive campaign. Please try again.");
+      logError("archiveCampaign", err);
+    }
+  },
+
+  // ── Brand Approvals (admin) ──
+  approveBrand: async (userId) => {
+    const user = get().users.find((u) => u.id === userId);
+    if (!user) return;
+
+    // Optimistic update — set role to campaign_owner and remove pending flag
+    set((s) => ({
+      users: s.users.map((u) =>
+        u.id === userId ? { ...u, role: "campaign_owner" as const } : u,
+      ),
+    }));
+
+    const supabase = getClient();
+    try {
+      await withSupabaseRetry(async () =>
+        supabase
+          .from("profiles")
+          .update({ role: "campaign_owner", pending_brand: false })
+          .eq("id", userId),
+      );
+      toast("success", "Brand approved. User is now a campaign owner.");
+    } catch (err) {
+      set((s) => ({
+        users: s.users.map((u) => (u.id === userId ? user : u)),
+      }));
+      toast("error", "Failed to approve brand. Please try again.");
+      logError("approveBrand", err);
+    }
+  },
+
+  rejectBrand: async (userId) => {
+    const user = get().users.find((u) => u.id === userId);
+    if (!user) return;
+
+    set((s) => ({
+      users: s.users.map((u) =>
+        u.id === userId ? { ...u, role: "creator" as const } : u,
+      ),
+    }));
+
+    const supabase = getClient();
+    try {
+      await withSupabaseRetry(async () =>
+        supabase
+          .from("profiles")
+          .update({ pending_brand: false })
+          .eq("id", userId),
+      );
+      toast("success", "Brand application rejected.");
+    } catch (err) {
+      set((s) => ({
+        users: s.users.map((u) => (u.id === userId ? user : u)),
+      }));
+      toast("error", "Failed to reject brand. Please try again.");
+      logError("rejectBrand", err);
+    }
   },
 
   // ── Submissions ──
@@ -996,7 +1307,7 @@ export const useDB = create<DBState>((set, get) => ({
           : null,
       }));
       toast("error", "Failed to submit video. Please try again.");
-      console.error("Failed to submit video:", err);
+      logError("submitVideo", err);
     }
   },
 
@@ -1039,7 +1350,7 @@ export const useDB = create<DBState>((set, get) => ({
           submissions: [submission, ...s.submissions],
         }));
         toast("error", "Failed to remove submission. Please try again.");
-        console.error("Failed to remove submission:", err);
+        logError("removeSubmission", err);
       }
     }, UNDO_WINDOW + 200);
   },
@@ -1084,9 +1395,14 @@ export const useDB = create<DBState>((set, get) => ({
         }),
       );
       toast("success", "Submission approved.");
+      // Trigger notification
+      get().addNotification(
+        "Submission approved!",
+        "Your submission has been approved and earnings calculated.",
+      );
     } catch (error) {
       toast("error", "Failed to approve submission. Please try again.");
-      console.error("Failed to approve submission:", error);
+      logError("approveSubmission", error);
     }
   },
 
@@ -1123,9 +1439,14 @@ export const useDB = create<DBState>((set, get) => ({
           .eq("id", id),
       );
       toast("success", "Submission rejected.");
+      // Trigger notification
+      get().addNotification(
+        "Submission rejected",
+        reason ? "Reason: " + reason : "Your submission was not approved.",
+      );
     } catch (err) {
       toast("error", "Failed to reject submission. Please try again.");
-      console.error("Failed to reject submission:", err);
+      logError("rejectSubmission", err);
     }
   },
 
@@ -1152,7 +1473,7 @@ export const useDB = create<DBState>((set, get) => ({
       toast("success", "Submission flagged for review.");
     } catch (err) {
       toast("error", "Failed to flag submission. Please try again.");
-      console.error("Failed to flag submission:", err);
+      logError("flagSubmission", err);
     }
   },
 
@@ -1199,6 +1520,11 @@ export const useDB = create<DBState>((set, get) => ({
         }));
       }
       toast("success", "Withdrawal requested! You'll receive your funds soon.");
+      // Trigger notification
+      get().addNotification(
+        "Withdrawal requested",
+        "Your withdrawal of $" + amount.toFixed(2) + " is being processed.",
+      );
     } catch (error) {
       // Revert optimistic update
       set((s) => ({
@@ -1211,7 +1537,7 @@ export const useDB = create<DBState>((set, get) => ({
           : null,
       }));
       toast("error", "Failed to request withdrawal. Please try again.");
-      console.error("Failed to request withdrawal:", error);
+      logError("requestWithdrawal", error);
     }
   },
 
@@ -1250,7 +1576,7 @@ export const useDB = create<DBState>((set, get) => ({
         users: s.users.map((u) => (u.id === currentUser.id ? currentUser : u)),
       }));
       toast("error", "Failed to update profile. Please try again.");
-      console.error("Failed to update profile:", err);
+      logError("updateProfile", err);
     }
   },
 
@@ -1289,7 +1615,7 @@ export const useDB = create<DBState>((set, get) => ({
         users: s.users.map((u) => (u.id === currentUser.id ? currentUser : u)),
       }));
       toast("error", "Failed to verify platform. Please try again.");
-      console.error("Failed to verify platform:", err);
+      logError("verifyPlatform", err);
     }
   },
 
@@ -1349,7 +1675,7 @@ export const useDB = create<DBState>((set, get) => ({
         tickets: s.tickets.filter((t) => t.id !== tempId),
       }));
       toast("error", "Failed to create support ticket. Please try again.");
-      console.error("Failed to create ticket:", err);
+      logError("createTicket", err);
     }
   },
 
@@ -1386,7 +1712,7 @@ export const useDB = create<DBState>((set, get) => ({
       toast("success", "Reply sent.");
     } catch (err) {
       toast("error", "Failed to send reply. Please try again.");
-      console.error("Failed to reply to ticket:", err);
+      logError("replyToTicket", err);
     }
   },
 
@@ -1440,7 +1766,7 @@ export const useDB = create<DBState>((set, get) => ({
         crmEntries: s.crmEntries.filter((e) => e.id !== tempId),
       }));
       toast("error", "Failed to create CRM entry. Please try again.");
-      console.error("Failed to create CRM entry:", err);
+      logError("createCrmEntry", err);
     }
   },
 
@@ -1463,7 +1789,7 @@ export const useDB = create<DBState>((set, get) => ({
       toast("success", "CRM status updated.");
     } catch (err) {
       toast("error", "Failed to update CRM status. Please try again.");
-      console.error("Failed to update CRM status:", err);
+      logError("updateCrmStatus", err);
     }
   },
 
@@ -1484,7 +1810,7 @@ export const useDB = create<DBState>((set, get) => ({
       );
     } catch (err) {
       toast("error", "Failed to update user status. Please try again.");
-      console.error("Failed to update user status:", err);
+      logError("updateUserStatus", err);
     }
   },
 
@@ -1494,6 +1820,66 @@ export const useDB = create<DBState>((set, get) => ({
 
   getAllFlaggedSubmissions: () => {
     return get().submissions.filter((s) => s.status === "FLAGGED");
+  },
+
+  bulkApproveSubmissions: async (ids) => {
+    const { approveSubmission } = get();
+    const results: { id: string; error?: string }[] = [];
+
+    for (const id of ids) {
+      try {
+        await approveSubmission(id);
+        results.push({ id });
+      } catch (err) {
+        results.push({
+          id,
+          error: err instanceof Error ? err.message : "Unknown error",
+        });
+      }
+    }
+
+    const failCount = results.filter((r) => r.error).length;
+    if (failCount === 0) {
+      toast(
+        "success",
+        `${ids.length} submission${ids.length === 1 ? "" : "s"} approved.`,
+      );
+    } else {
+      toast(
+        "error",
+        `${ids.length - failCount} approved, ${failCount} failed.`,
+      );
+    }
+  },
+
+  bulkRejectSubmissions: async (ids, reason) => {
+    const { rejectSubmission } = get();
+    const results: { id: string; error?: string }[] = [];
+
+    for (const id of ids) {
+      try {
+        await rejectSubmission(id, reason);
+        results.push({ id });
+      } catch (err) {
+        results.push({
+          id,
+          error: err instanceof Error ? err.message : "Unknown error",
+        });
+      }
+    }
+
+    const failCount = results.filter((r) => r.error).length;
+    if (failCount === 0) {
+      toast(
+        "success",
+        `${ids.length} submission${ids.length === 1 ? "" : "s"} rejected.`,
+      );
+    } else {
+      toast(
+        "error",
+        `${ids.length - failCount} rejected, ${failCount} failed.`,
+      );
+    }
   },
 
   // ── Notifications ──
@@ -1541,7 +1927,7 @@ export const useDB = create<DBState>((set, get) => ({
         notifications: s.notifications.filter((notif) => notif.id !== tempId),
       }));
       toast("error", "Failed to send notification.");
-      console.error("Failed to add notification:", err);
+      logError("addNotification", err);
     }
   },
 

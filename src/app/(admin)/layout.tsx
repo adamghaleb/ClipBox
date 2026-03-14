@@ -8,6 +8,7 @@ import {
   Users,
   Contact,
   HelpCircle,
+  Building2,
 } from "lucide-react";
 import {
   DashboardLayout,
@@ -25,6 +26,11 @@ const navItems: NavItem[] = [
   },
   { href: "/admin/moderation", label: "Moderation", icon: Shield },
   { href: "/admin/users", label: "Users", icon: Users },
+  {
+    href: "/admin/brand-approvals",
+    label: "Brand Approvals",
+    icon: Building2,
+  },
   { href: "/admin/crm", label: "CRM", icon: Contact },
   { href: "/admin/support", label: "Support", icon: HelpCircle },
 ];

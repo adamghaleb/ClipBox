@@ -1,6 +1,5 @@
 "use client";
 
-import { useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import type { Campaign, TopClip } from "@/types";
 import { cn, formatCurrency, formatNumber, formatCountdown } from "@/lib/utils";
@@ -13,6 +12,9 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { PlatformIcon, PlatformIconRow } from "@/components/ui/platform-icon";
+import { FaqAccordionItem } from "@/components/campaigns/campaign-faq-accordion-item";
+import { ContentLinkIcon } from "@/components/campaigns/campaign-content-link-icon";
+import { SectionHeading } from "@/components/campaigns/campaign-section-heading";
 import {
   X,
   Clock,
@@ -22,94 +24,14 @@ import {
   Trophy,
   AlertCircle,
   Hash,
-  Film,
   Link2,
   HelpCircle,
-  ChevronDown,
   ExternalLink,
   Play,
   Eye,
   Lock,
   FileText,
-  FolderOpen,
-  Video,
 } from "lucide-react";
-
-// ─── FAQ Accordion Item ────────────────────────────────────────────────────────
-
-function FaqAccordionItem({
-  question,
-  answer,
-}: {
-  question: string;
-  answer: string;
-}) {
-  const [open, setOpen] = useState(false);
-
-  return (
-    <div className="border-b border-border last:border-b-0">
-      <button
-        onClick={() => setOpen(!open)}
-        className="flex w-full items-center justify-between gap-3 py-3 text-left text-sm font-medium text-text-primary transition-colors hover:text-white"
-      >
-        <span>{question}</span>
-        <ChevronDown
-          className={cn(
-            "h-4 w-4 shrink-0 text-text-muted transition-transform duration-200",
-            open && "rotate-180",
-          )}
-        />
-      </button>
-      <AnimatePresence initial={false}>
-        {open && (
-          <motion.div
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: "auto", opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            transition={{ duration: 0.2, ease: "easeInOut" }}
-            className="overflow-hidden"
-          >
-            <p className="pb-3 text-sm leading-relaxed text-text-secondary">
-              {answer}
-            </p>
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </div>
-  );
-}
-
-// ─── Content Link Icon ─────────────────────────────────────────────────────────
-
-function ContentLinkIcon({ linkType }: { linkType: string }) {
-  const lower = linkType.toLowerCase();
-  if (lower.includes("youtube") || lower.includes("video"))
-    return <Video className="h-4 w-4 text-status-red" />;
-  if (lower.includes("drive") || lower.includes("folder"))
-    return <FolderOpen className="h-4 w-4 text-status-amber" />;
-  if (lower.includes("doc") || lower.includes("text"))
-    return <FileText className="h-4 w-4 text-status-blue" />;
-  return <Link2 className="h-4 w-4 text-text-muted" />;
-}
-
-// ─── Section Heading ───────────────────────────────────────────────────────────
-
-function SectionHeading({
-  icon: Icon,
-  children,
-}: {
-  icon: React.ElementType;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="mb-3 flex items-center gap-2">
-      <Icon className="h-4 w-4 text-text-muted" />
-      <h3 className="text-sm font-semibold uppercase tracking-wider text-text-secondary">
-        {children}
-      </h3>
-    </div>
-  );
-}
 
 // ─── Top Clip Card ─────────────────────────────────────────────────────────────
 
@@ -332,7 +254,9 @@ export function CampaignDetailDrawer({
 
               {/* ── Details Section ───────────────────────────────────── */}
               <div className="border-b border-border p-6">
-                <SectionHeading icon={FileText}>Details</SectionHeading>
+                <SectionHeading variant="drawer" icon={FileText}>
+                  Details
+                </SectionHeading>
                 <p className="text-sm leading-relaxed text-text-secondary">
                   {campaign.description}
                 </p>
@@ -341,7 +265,7 @@ export function CampaignDetailDrawer({
               {/* ── Idea Starters ─────────────────────────────────────── */}
               {campaign.ideaStarters.length > 0 && (
                 <div className="border-b border-border p-6">
-                  <SectionHeading icon={Lightbulb}>
+                  <SectionHeading variant="drawer" icon={Lightbulb}>
                     Idea Starters
                   </SectionHeading>
                   <ul className="flex flex-col gap-2">
@@ -361,7 +285,7 @@ export function CampaignDetailDrawer({
               {/* ── Top Performing Clips ──────────────────────────────── */}
               {topClips.length > 0 && (
                 <div className="border-b border-border p-6">
-                  <SectionHeading icon={Trophy}>
+                  <SectionHeading variant="drawer" icon={Trophy}>
                     Top Performing Clips
                   </SectionHeading>
                   <div className="flex flex-col gap-2">
@@ -392,7 +316,9 @@ export function CampaignDetailDrawer({
               {/* ── Reminders ─────────────────────────────────────────── */}
               {campaign.requirements.length > 0 && (
                 <div className="border-b border-border p-6">
-                  <SectionHeading icon={AlertCircle}>Reminders</SectionHeading>
+                  <SectionHeading variant="drawer" icon={AlertCircle}>
+                    Reminders
+                  </SectionHeading>
                   <ul className="flex flex-col gap-2">
                     {campaign.requirements.map((req, i) => (
                       <li
@@ -409,7 +335,9 @@ export function CampaignDetailDrawer({
 
               {/* ── What to Include ───────────────────────────────────── */}
               <div className="border-b border-border p-6">
-                <SectionHeading icon={Hash}>What to Include</SectionHeading>
+                <SectionHeading variant="drawer" icon={Hash}>
+                  What to Include
+                </SectionHeading>
 
                 {/* Required hashtags */}
                 {campaign.requiredHashtags.length > 0 && (
@@ -458,7 +386,9 @@ export function CampaignDetailDrawer({
               {/* ── Content to Use ────────────────────────────────────── */}
               {campaign.contentLinks.length > 0 && (
                 <div className="border-b border-border p-6">
-                  <SectionHeading icon={Link2}>Content to Use</SectionHeading>
+                  <SectionHeading variant="drawer" icon={Link2}>
+                    Content to Use
+                  </SectionHeading>
                   <div className="flex flex-col gap-2">
                     {campaign.contentLinks
                       .sort((a, b) => a.sortOrder - b.sortOrder)
@@ -488,7 +418,9 @@ export function CampaignDetailDrawer({
 
               {/* ── How It Works ──────────────────────────────────────── */}
               <div className="border-b border-border p-6">
-                <SectionHeading icon={Play}>How It Works</SectionHeading>
+                <SectionHeading variant="drawer" icon={Play}>
+                  How It Works
+                </SectionHeading>
                 <div className="flex flex-col gap-3">
                   {[
                     {
@@ -532,7 +464,9 @@ export function CampaignDetailDrawer({
               {/* ── FAQ Accordion ─────────────────────────────────────── */}
               {campaign.faqItems.length > 0 && (
                 <div className="border-b border-border p-6">
-                  <SectionHeading icon={HelpCircle}>FAQ</SectionHeading>
+                  <SectionHeading variant="drawer" icon={HelpCircle}>
+                    FAQ
+                  </SectionHeading>
                   <div className="rounded-xl border border-border bg-bg-elevated p-1">
                     <div className="px-3">
                       {campaign.faqItems
@@ -540,6 +474,7 @@ export function CampaignDetailDrawer({
                         .map((faq) => (
                           <FaqAccordionItem
                             key={faq.id}
+                            variant="drawer"
                             question={faq.question}
                             answer={faq.answer}
                           />

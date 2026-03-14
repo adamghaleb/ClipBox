@@ -1,37 +1,40 @@
-/**
- * Shared section heading used by both the campaign detail page and drawer.
- * The `variant` prop controls sizing: "page" uses larger icons/text,
- * "drawer" uses compact uppercase styling.
- */
+import { cn } from "@/lib/utils";
 
 export type SectionHeadingVariant = "page" | "drawer";
-
-interface SectionHeadingProps {
-  icon: React.ElementType;
-  variant?: SectionHeadingVariant;
-  children: React.ReactNode;
-}
+type Variant = SectionHeadingVariant;
 
 export function SectionHeading({
   icon: Icon,
-  variant = "page",
   children,
-}: SectionHeadingProps) {
-  if (variant === "drawer") {
-    return (
-      <div className="mb-3 flex items-center gap-2">
-        <Icon className="h-4 w-4 text-text-muted" />
-        <h3 className="text-sm font-semibold uppercase tracking-wider text-text-secondary">
-          {children}
-        </h3>
-      </div>
-    );
-  }
-
+  variant = "page",
+}: {
+  icon: React.ElementType;
+  children: React.ReactNode;
+  variant?: Variant;
+}) {
   return (
-    <div className="mb-4 flex items-center gap-2">
-      <Icon className="h-5 w-5 text-text-muted" />
-      <h3 className="text-base font-semibold text-text-primary">{children}</h3>
+    <div
+      className={cn(
+        "flex items-center gap-2",
+        variant === "page" ? "mb-4" : "mb-3",
+      )}
+    >
+      <Icon
+        className={cn(
+          "text-text-muted",
+          variant === "page" ? "h-5 w-5" : "h-4 w-4",
+        )}
+      />
+      <h3
+        className={cn(
+          "font-semibold",
+          variant === "page"
+            ? "text-base text-text-primary"
+            : "text-sm uppercase tracking-wider text-text-secondary",
+        )}
+      >
+        {children}
+      </h3>
     </div>
   );
 }

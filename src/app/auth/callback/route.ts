@@ -1,19 +1,7 @@
 import { NextResponse } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
-
-function safeRedirect(path: string): string {
-  if (
-    !path.startsWith("/") ||
-    path.startsWith("//") ||
-    path.includes("://") ||
-    path.includes("%0d") ||
-    path.includes("%0a")
-  ) {
-    return "/dashboard";
-  }
-  return path;
-}
+import { safeRedirect } from "@/lib/utils/url";
 
 export async function GET(request: Request) {
   const { searchParams, origin } = new URL(request.url);

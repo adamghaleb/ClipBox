@@ -75,27 +75,3 @@ export function calculatePlatformFee(deposit: number): {
 export function calculateEarnings(views: number, cpmRate: number): number {
   return (views / 1000) * cpmRate;
 }
-
-export async function fetchWithRetry(
-  url: string,
-  options?: RequestInit,
-  retries = 3,
-  baseDelay = 1000,
-): Promise<Response> {
-  for (let i = 0; i < retries; i++) {
-    try {
-      const res = await fetch(url, options);
-      if (res.status >= 500 && i < retries - 1) {
-        const delay = baseDelay * Math.pow(2, i) + Math.random() * 500;
-        await new Promise((r) => setTimeout(r, delay));
-        continue;
-      }
-      return res;
-    } catch (err) {
-      if (i === retries - 1) throw err;
-      const delay = baseDelay * Math.pow(2, i) + Math.random() * 500;
-      await new Promise((r) => setTimeout(r, delay));
-    }
-  }
-  throw new Error("Unreachable");
-}

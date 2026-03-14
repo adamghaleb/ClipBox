@@ -8,6 +8,8 @@ import { CampaignDetailDrawer } from "@/components/campaigns/campaign-detail-dra
 import type { Campaign, SocialPlatform } from "@/lib/supabase/db";
 import type { Campaign as CampaignView } from "@/types";
 import { Search, SlidersHorizontal, ChevronDown } from "lucide-react";
+import { usePagination } from "@/hooks/use-pagination";
+import { PaginationControls } from "@/components/ui/pagination-controls";
 
 // ─── Filter Pill ───────────────────────────────────────────────────────────────
 

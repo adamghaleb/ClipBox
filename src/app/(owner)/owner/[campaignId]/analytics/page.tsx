@@ -2,12 +2,30 @@
 
 import { use, useMemo, useState } from "react";
 import { useDB } from "@/lib/supabase/db";
+import type { SocialPlatform } from "@/lib/supabase/db";
 import { Card } from "@/components/ui/card";
 import { StatCard } from "@/components/dashboard/stat-card";
 import { Badge } from "@/components/ui/badge";
 import { PlatformIcon } from "@/components/ui/platform-icon";
+import { PlatformBreakdown } from "@/components/analytics/platform-breakdown";
 import { formatCurrency, formatNumber } from "@/lib/utils";
+
 type SortField = "views" | "earnings";
+type DateRange = "7d" | "14d" | "30d" | "all";
+
+const dateRangeOptions: { value: DateRange; label: string }[] = [
+  { value: "7d", label: "Last 7 days" },
+  { value: "14d", label: "Last 14 days" },
+  { value: "30d", label: "Last 30 days" },
+  { value: "all", label: "All time" },
+];
+
+function getDaysAgo(days: number): Date {
+  const d = new Date();
+  d.setDate(d.getDate() - days);
+  d.setHours(0, 0, 0, 0);
+  return d;
+}
 
 export default function CampaignAnalyticsPage({
   params,
@@ -17,9 +35,9 @@ export default function CampaignAnalyticsPage({
   const { campaignId } = use(params);
   const campaigns = useDB((s) => s.campaigns);
   const allSubmissions = useDB((s) => s.submissions);
-  const users = useDB((s) => s.users);
 
   const [clipSort, setClipSort] = useState<SortField>("views");
+  const [dateRange, setDateRange] = useState<DateRange>("14d");
 
   const campaign = campaigns.find((c) => c.id === campaignId);
 
@@ -29,9 +47,17 @@ export default function CampaignAnalyticsPage({
     [allSubmissions, campaignId],
   );
 
+  // Filter submissions by date range
+  const filteredSubmissions = useMemo(() => {
+    if (dateRange === "all") return campaignSubmissions;
+    const daysMap: Record<string, number> = { "7d": 7, "14d": 14, "30d": 30 };
+    const cutoff = getDaysAgo(daysMap[dateRange]);
+    return campaignSubmissions.filter((s) => new Date(s.submittedAt) >= cutoff);
+  }, [campaignSubmissions, dateRange]);
+
   // Derived metrics
   const metrics = useMemo(() => {
-    const approvedSubs = campaignSubmissions.filter(
+    const approvedSubs = filteredSubmissions.filter(
       (s) => s.status === "APPROVED",
     );
     const totalViews = approvedSubs.reduce((sum, s) => sum + s.views, 0);
@@ -40,13 +66,13 @@ export default function CampaignAnalyticsPage({
       0,
     );
     const effectiveCpm = totalViews > 0 ? (totalPaid / totalViews) * 1000 : 0;
-    const totalSubmissionCount = campaignSubmissions.length;
+    const totalSubmissionCount = filteredSubmissions.length;
     const approvedCount = approvedSubs.length;
     const approvalRate =
       totalSubmissionCount > 0
         ? Math.round((approvedCount / totalSubmissionCount) * 100)
         : 0;
-    const activeCreators = new Set(campaignSubmissions.map((s) => s.userId))
+    const activeCreators = new Set(filteredSubmissions.map((s) => s.userId))
       .size;
     const creatorBudget = campaign ? campaign.totalDeposited * 0.8 : 0;
     const budgetRemaining = creatorBudget - totalPaid;
@@ -62,11 +88,82 @@ export default function CampaignAnalyticsPage({
       creatorBudget,
       budgetRemaining,
     };
-  }, [campaignSubmissions, campaign]);
+  }, [filteredSubmissions, campaign]);
+
+  // Platform breakdown — aggregate views and earnings by platform
+  const platformBreakdownData = useMemo(() => {
+    const platforms: SocialPlatform[] = [
+      "TIKTOK",
+      "YOUTUBE",
+      "INSTAGRAM",
+      "FACEBOOK",
+    ];
+    const map = new Map<SocialPlatform, { views: number; earnings: number }>();
+
+    for (const platform of platforms) {
+      map.set(platform, { views: 0, earnings: 0 });
+    }
+
+    for (const sub of filteredSubmissions) {
+      if (sub.status !== "APPROVED") continue;
+      const entry = map.get(sub.platform);
+      if (entry) {
+        entry.views += sub.views;
+        entry.earnings += sub.estimatedEarnings;
+      }
+    }
+
+    return platforms
+      .map((platform) => ({
+        platform,
+        views: map.get(platform)!.views,
+        earnings: map.get(platform)!.earnings,
+      }))
+      .filter((d) => d.views > 0)
+      .sort((a, b) => b.views - a.views);
+  }, [filteredSubmissions]);
+
+  // Real views-over-time chart data — group approved submissions by date
+  const viewsOverTime = useMemo(() => {
+    const daysMap: Record<string, number> = {
+      "7d": 7,
+      "14d": 14,
+      "30d": 30,
+    };
+    const numDays = dateRange === "all" ? 30 : daysMap[dateRange];
+    const now = new Date();
+
+    // Create day buckets
+    const dayBuckets: { date: string; views: number }[] = [];
+    for (let i = numDays - 1; i >= 0; i--) {
+      const d = new Date(now);
+      d.setDate(d.getDate() - i);
+      dayBuckets.push({ date: d.toISOString().split("T")[0], views: 0 });
+    }
+
+    // Aggregate approved submission views by submission date
+    const approvedSubs = campaignSubmissions.filter(
+      (s) => s.status === "APPROVED",
+    );
+    for (const sub of approvedSubs) {
+      const subDate = new Date(sub.submittedAt).toISOString().split("T")[0];
+      const bucket = dayBuckets.find((b) => b.date === subDate);
+      if (bucket) {
+        bucket.views += sub.views;
+      }
+    }
+
+    // Convert to cumulative
+    let cumulative = 0;
+    return dayBuckets.map((b) => {
+      cumulative += b.views;
+      return { date: b.date, views: cumulative };
+    });
+  }, [campaignSubmissions, dateRange]);
 
   // Top performing clips — approved submissions sorted by views
   const topClips = useMemo(() => {
-    const approved = campaignSubmissions.filter(
+    const approved = filteredSubmissions.filter(
       (s) => s.status === "APPROVED" || s.status === "PENDING",
     );
     return [...approved]
@@ -76,7 +173,7 @@ export default function CampaignAnalyticsPage({
           : b.estimatedEarnings - a.estimatedEarnings,
       )
       .slice(0, 10);
-  }, [campaignSubmissions, clipSort]);
+  }, [filteredSubmissions, clipSort]);
 
   // Creator leaderboard — aggregate by userId
   const creatorLeaderboard = useMemo(() => {
@@ -92,7 +189,7 @@ export default function CampaignAnalyticsPage({
       }
     >();
 
-    for (const sub of campaignSubmissions) {
+    for (const sub of filteredSubmissions) {
       const existing = creatorMap.get(sub.userId);
       if (existing) {
         existing.totalViews += sub.status === "APPROVED" ? sub.views : 0;
@@ -121,7 +218,7 @@ export default function CampaignAnalyticsPage({
             ? Math.round((c.approvedCount / c.submissionCount) * 100)
             : 0,
       }));
-  }, [campaignSubmissions]);
+  }, [filteredSubmissions]);
 
   if (!campaign) {
     return (
@@ -131,42 +228,55 @@ export default function CampaignAnalyticsPage({
     );
   }
 
-  // SVG chart — generate fake daily views from seed data for visual purposes
-  const mockViewsOverTime = useMemo(() => {
-    const totalViews = metrics.totalViews || campaign.totalViews;
-    const days = 14;
-    const data: number[] = [];
-    let cumulative = 0;
-    for (let i = 0; i < days; i++) {
-      const progress = (i + 1) / days;
-      const daily =
-        (totalViews / days) * (0.5 + progress) * (0.8 + Math.random() * 0.4);
-      cumulative += daily;
-      data.push(Math.round(cumulative));
-    }
-    return data;
-  }, [metrics.totalViews, campaign.totalViews]);
-
+  // Chart dimensions and computation
   const chartWidth = 800;
   const chartHeight = 200;
-  const maxViews = Math.max(...mockViewsOverTime);
-  const points = mockViewsOverTime
+  const chartData = viewsOverTime.map((d) => d.views);
+  const maxChartViews = Math.max(...chartData, 1);
+  const points = chartData
     .map((v, i) => {
-      const x = (i / (mockViewsOverTime.length - 1)) * chartWidth;
-      const y = chartHeight - (v / maxViews) * (chartHeight - 20);
+      const x =
+        chartData.length > 1
+          ? (i / (chartData.length - 1)) * chartWidth
+          : chartWidth / 2;
+      const y = chartHeight - (v / maxChartViews) * (chartHeight - 20);
       return `${x},${y}`;
     })
     .join(" ");
   const areaPoints = `0,${chartHeight} ${points} ${chartWidth},${chartHeight}`;
 
+  // Date range label for chart
+  const daysMap: Record<string, number> = { "7d": 7, "14d": 14, "30d": 30 };
+  const chartDays = dateRange === "all" ? 30 : daysMap[dateRange];
+
   return (
     <div className="p-6 lg:p-8 space-y-8">
       {/* Header */}
-      <div>
-        <p className="text-sm text-text-muted">Campaign Analytics</p>
-        <h1 className="text-2xl font-bold text-text-primary">
-          {campaign.name}
-        </h1>
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <p className="text-sm text-text-muted">Campaign Analytics</p>
+          <h1 className="text-2xl font-bold text-text-primary">
+            {campaign.name}
+          </h1>
+        </div>
+
+        {/* Date Range Selector */}
+        <div className="flex gap-1 rounded-xl bg-bg-elevated p-1 w-fit">
+          {dateRangeOptions.map((opt) => (
+            <button
+              key={opt.value}
+              type="button"
+              onClick={() => setDateRange(opt.value)}
+              className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-all ${
+                dateRange === opt.value
+                  ? "bg-brand text-white shadow-lg shadow-brand/20"
+                  : "text-text-secondary hover:text-text-primary"
+              }`}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
       </div>
 
       {/* Metric Cards */}
@@ -221,69 +331,84 @@ export default function CampaignAnalyticsPage({
         />
       </div>
 
-      {/* Views Over Time Chart */}
-      <Card className="p-6">
-        <h2 className="mb-4 text-lg font-semibold text-text-primary">
-          Views Over Time
-        </h2>
-        <div className="relative w-full overflow-hidden rounded-xl bg-bg-elevated p-4">
-          <svg
-            viewBox={`0 0 ${chartWidth} ${chartHeight}`}
-            className="h-48 w-full"
-            preserveAspectRatio="none"
-          >
-            {/* Grid lines */}
-            {[0.25, 0.5, 0.75].map((ratio) => (
-              <line
-                key={ratio}
-                x1="0"
-                y1={chartHeight * ratio}
-                x2={chartWidth}
-                y2={chartHeight * ratio}
-                stroke="rgba(148,163,184,0.08)"
-                strokeWidth="1"
-              />
-            ))}
-            {/* Area fill */}
-            <polygon points={areaPoints} fill="url(#areaGradient)" />
-            {/* Line */}
-            <polyline
-              points={points}
-              fill="none"
-              stroke="#1a56ff"
-              strokeWidth="2.5"
-              strokeLinejoin="round"
-              strokeLinecap="round"
-            />
-            {/* Dots */}
-            {mockViewsOverTime.map((v, i) => {
-              const x = (i / (mockViewsOverTime.length - 1)) * chartWidth;
-              const y = chartHeight - (v / maxViews) * (chartHeight - 20);
-              return (
-                <circle
-                  key={i}
-                  cx={x}
-                  cy={y}
-                  r="3"
-                  fill="#1a56ff"
-                  stroke="#0a0e1a"
-                  strokeWidth="1.5"
+      {/* Views Over Time Chart + Platform Breakdown */}
+      <div className="grid gap-6 lg:grid-cols-3">
+        {/* Views Over Time Chart */}
+        <Card className="p-6 lg:col-span-2">
+          <h2 className="mb-4 text-lg font-semibold text-text-primary">
+            Views Over Time
+          </h2>
+          <div className="relative w-full overflow-hidden rounded-xl bg-bg-elevated p-4">
+            <svg
+              viewBox={`0 0 ${chartWidth} ${chartHeight}`}
+              className="h-48 w-full"
+              preserveAspectRatio="none"
+            >
+              {/* Grid lines */}
+              {[0.25, 0.5, 0.75].map((ratio) => (
+                <line
+                  key={ratio}
+                  x1="0"
+                  y1={chartHeight * ratio}
+                  x2={chartWidth}
+                  y2={chartHeight * ratio}
+                  stroke="rgba(148,163,184,0.08)"
+                  strokeWidth="1"
                 />
-              );
-            })}
-            <defs>
-              <linearGradient id="areaGradient" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#1a56ff" stopOpacity="0.25" />
-                <stop offset="100%" stopColor="#1a56ff" stopOpacity="0.02" />
-              </linearGradient>
-            </defs>
-          </svg>
-          <div className="mt-2 flex items-center justify-between text-xs text-text-muted">
-            <span>14 days ago</span>
-            <span>Today</span>
+              ))}
+              {/* Area fill */}
+              <polygon points={areaPoints} fill="url(#areaGradient)" />
+              {/* Line */}
+              <polyline
+                points={points}
+                fill="none"
+                stroke="#1a56ff"
+                strokeWidth="2.5"
+                strokeLinejoin="round"
+                strokeLinecap="round"
+              />
+              {/* Dots */}
+              {chartData.map((v, i) => {
+                const x =
+                  chartData.length > 1
+                    ? (i / (chartData.length - 1)) * chartWidth
+                    : chartWidth / 2;
+                const y =
+                  chartHeight - (v / maxChartViews) * (chartHeight - 20);
+                return (
+                  <circle
+                    key={i}
+                    cx={x}
+                    cy={y}
+                    r="3"
+                    fill="#1a56ff"
+                    stroke="#0a0e1a"
+                    strokeWidth="1.5"
+                  />
+                );
+              })}
+              <defs>
+                <linearGradient id="areaGradient" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#1a56ff" stopOpacity="0.25" />
+                  <stop offset="100%" stopColor="#1a56ff" stopOpacity="0.02" />
+                </linearGradient>
+              </defs>
+            </svg>
+            <div className="mt-2 flex items-center justify-between text-xs text-text-muted">
+              <span>{chartDays} days ago</span>
+              <span>Today</span>
+            </div>
           </div>
-        </div>
-      </Card>
+        </Card>
+
+        {/* Platform Breakdown */}
+        <Card className="p-6">
+          <h2 className="mb-4 text-lg font-semibold text-text-primary">
+            Platform Breakdown
+          </h2>
+          <PlatformBreakdown data={platformBreakdownData} />
+        </Card>
+      </div>
 
       {/* Top Performing Clips */}
       <Card>

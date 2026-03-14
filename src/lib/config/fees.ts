@@ -1,7 +1,4 @@
-import {
-  PLATFORM_FEE_PERCENT,
-  CREATOR_BUDGET_PERCENT,
-} from "./constants";
+import { PLATFORM_FEE_PERCENT, CREATOR_BUDGET_PERCENT } from "./constants";
 
 /**
  * Calculate the platform fee for a given deposit amount.

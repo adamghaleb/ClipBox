@@ -102,9 +102,7 @@ export function OnboardingCompletion() {
           <Button
             variant="outline"
             size="lg"
-            onClick={() =>
-              window.open("https://discord.gg/clipbox", "_blank")
-            }
+            onClick={() => window.open("https://discord.gg/clipbox", "_blank")}
             className="w-full sm:w-auto"
           >
             Join the ClipBox Discord

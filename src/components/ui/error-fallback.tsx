@@ -115,8 +115,7 @@ function getErrorInfo(error: Error): ErrorInfo {
   if (message.includes("unauthorized") || message.includes("401")) {
     return {
       title: "Session expired",
-      description:
-        "Your session has expired. Please log in again to continue.",
+      description: "Your session has expired. Please log in again to continue.",
       icon: Lock,
       retryable: false,
     };
@@ -168,8 +167,12 @@ export function ErrorFallback({
   error: Error;
   reset: () => void;
 }) {
-  const { title, description, icon: ErrorIcon, retryable } =
-    getErrorInfo(error);
+  const {
+    title,
+    description,
+    icon: ErrorIcon,
+    retryable,
+  } = getErrorInfo(error);
   const [retrying, setRetrying] = useState(false);
 
   function handleRetry() {

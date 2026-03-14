@@ -9,7 +9,10 @@ import type { OnboardingData } from "@/types";
 // ─── Step option definitions ────────────────────────────────────────────────
 
 export const contentTypeOptions = [
-  { icon: "\uD83C\uDFAE", label: "Gameplay clips (original footage I record myself)" },
+  {
+    icon: "\uD83C\uDFAE",
+    label: "Gameplay clips (original footage I record myself)",
+  },
   {
     icon: "\uD83C\uDFAC",
     label:

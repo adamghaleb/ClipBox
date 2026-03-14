@@ -6,6 +6,7 @@ import { ToastContainer } from "@/components/ui/toast-container";
 import { OfflineBanner } from "@/components/ui/offline-banner";
 
 export const metadata: Metadata = {
+  metadataBase: new URL("https://clipbox.gg"),
   title: "ClipBox — Get Paid to Clip",
   description:
     "Performance-based creator marketing platform for gaming. Browse campaigns, create clips, earn money.",

@@ -39,9 +39,7 @@ export function ConfirmDialog({
 
   const isDanger = variant === "danger";
   const requiresTyping = !!confirmText;
-  const canConfirm = requiresTyping
-    ? typedValue === confirmText
-    : true;
+  const canConfirm = requiresTyping ? typedValue === confirmText : true;
 
   // Reset typed value when dialog opens/closes
   useEffect(() => {

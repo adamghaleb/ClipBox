@@ -39,9 +39,7 @@ export default function DashboardPage() {
           metricsBarData={metricsBarData}
           lastUpdated={lastUpdated}
           profileCompletion={profileCompletion}
-          onWithdraw={() =>
-            requestWithdrawal(currentUser.availableBalance)
-          }
+          onWithdraw={() => requestWithdrawal(currentUser.availableBalance)}
         />
 
         <ActiveCampaignsSection

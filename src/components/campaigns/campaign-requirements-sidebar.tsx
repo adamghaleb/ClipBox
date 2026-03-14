@@ -25,7 +25,11 @@ export function CampaignReminders({
       <SectionHeading icon={AlertCircle} variant={variant}>
         Reminders
       </SectionHeading>
-      <ul className={variant === "page" ? "flex flex-col gap-2.5" : "flex flex-col gap-2"}>
+      <ul
+        className={
+          variant === "page" ? "flex flex-col gap-2.5" : "flex flex-col gap-2"
+        }
+      >
         {requirements.map((req, i) => (
           <li
             key={i}

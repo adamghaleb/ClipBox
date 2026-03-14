@@ -16,6 +16,7 @@ import {
   type NavItem,
 } from "@/components/layout/dashboard-layout";
 import { useProtectedRoute } from "@/hooks/use-protected-route";
+import { NotificationBell } from "@/components/layout/notification-bell";
 
 const navItems: NavItem[] = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
@@ -68,6 +69,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       }
       headerContent={
         <div className="flex items-center gap-3">
+          <NotificationBell />
           <div className="flex h-8 w-8 items-center justify-center rounded-full bg-brand/10 text-sm font-semibold text-brand border border-brand/20 transition-all hover:bg-brand/20">
             A
           </div>

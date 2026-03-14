@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { safeRedirect } from "@/lib/utils/url";
 import { GoogleIcon } from "@/components/icons/google-icon";
 import { DiscordIcon } from "@/components/icons/discord-icon";
 
@@ -25,11 +26,12 @@ export function OAuthButtons({
 
   async function handleOAuth(provider: "google" | "discord") {
     setLoadingProvider(provider);
+    const validatedRedirect = safeRedirect(redirectTo);
     const supabase = createClient();
     await supabase.auth.signInWithOAuth({
       provider,
       options: {
-        redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(redirectTo)}`,
+        redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(validatedRedirect)}`,
       },
     });
   }

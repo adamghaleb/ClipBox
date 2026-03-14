@@ -20,7 +20,11 @@ export function CampaignIdeaStarters({
       <SectionHeading icon={Lightbulb} variant={variant}>
         Idea Starters
       </SectionHeading>
-      <ul className={variant === "page" ? "flex flex-col gap-2.5" : "flex flex-col gap-2"}>
+      <ul
+        className={
+          variant === "page" ? "flex flex-col gap-2.5" : "flex flex-col gap-2"
+        }
+      >
         {ideaStarters.map((idea, i) => (
           <li
             key={i}

@@ -1,0 +1,339 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ClipBox — OAuth Setup Guide</title>
+    <style>
+      @import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap");
+
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+
+      body {
+        font-family:
+          "Inter",
+          -apple-system,
+          sans-serif;
+        color: #1a1a2e;
+        background: #ffffff;
+        padding: 48px 56px;
+        line-height: 1.6;
+        max-width: 800px;
+        margin: 0 auto;
+      }
+
+      .header {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        margin-bottom: 8px;
+      }
+
+      .logo {
+        width: 44px;
+        height: 44px;
+        background: linear-gradient(135deg, #6c5ce7, #a855f7);
+        border-radius: 10px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: white;
+        font-weight: 700;
+        font-size: 18px;
+      }
+
+      h1 {
+        font-size: 28px;
+        font-weight: 700;
+        color: #1a1a2e;
+      }
+
+      .subtitle {
+        color: #64748b;
+        font-size: 14px;
+        margin-bottom: 36px;
+      }
+
+      h2 {
+        font-size: 18px;
+        font-weight: 600;
+        color: #1a1a2e;
+        margin-top: 32px;
+        margin-bottom: 14px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .badge {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 26px;
+        height: 26px;
+        border-radius: 50%;
+        font-size: 13px;
+        font-weight: 600;
+        color: white;
+      }
+
+      .badge-google {
+        background: #4285f4;
+      }
+      .badge-discord {
+        background: #5865f2;
+      }
+      .badge-send {
+        background: #10b981;
+      }
+
+      ol {
+        padding-left: 22px;
+        margin-bottom: 16px;
+      }
+
+      li {
+        font-size: 14px;
+        margin-bottom: 8px;
+        color: #334155;
+      }
+
+      li strong {
+        color: #1a1a2e;
+      }
+
+      .url-box {
+        background: #f1f5f9;
+        border: 1px solid #e2e8f0;
+        border-radius: 8px;
+        padding: 10px 14px;
+        font-family: "SF Mono", "Fira Code", monospace;
+        font-size: 12.5px;
+        color: #6c5ce7;
+        margin: 10px 0 14px 0;
+        word-break: break-all;
+      }
+
+      .note {
+        background: #fefce8;
+        border: 1px solid #fde68a;
+        border-radius: 8px;
+        padding: 12px 16px;
+        font-size: 13px;
+        color: #92400e;
+        margin: 14px 0;
+      }
+
+      .divider {
+        border: none;
+        border-top: 1px solid #e2e8f0;
+        margin: 28px 0;
+      }
+
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        margin: 14px 0;
+        font-size: 14px;
+      }
+
+      th {
+        text-align: left;
+        padding: 10px 14px;
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+        font-weight: 600;
+        color: #475569;
+        font-size: 13px;
+      }
+
+      td {
+        padding: 12px 14px;
+        border: 1px solid #e2e8f0;
+        color: #334155;
+      }
+
+      td:last-child {
+        background: #f8fafc;
+        font-family: "SF Mono", "Fira Code", monospace;
+        font-size: 12px;
+        color: #94a3b8;
+        font-style: italic;
+      }
+
+      .warning {
+        background: #fef2f2;
+        border: 1px solid #fecaca;
+        border-radius: 8px;
+        padding: 12px 16px;
+        font-size: 13px;
+        color: #991b1b;
+        margin: 14px 0;
+      }
+
+      .footer {
+        margin-top: 40px;
+        padding-top: 20px;
+        border-top: 1px solid #e2e8f0;
+        font-size: 12px;
+        color: #94a3b8;
+        text-align: center;
+      }
+
+      a {
+        color: #6c5ce7;
+        text-decoration: none;
+      }
+      a:hover {
+        text-decoration: underline;
+      }
+
+      @media print {
+        body {
+          padding: 32px 40px;
+        }
+        .url-box {
+          background: #f8fafc !important;
+          -webkit-print-color-adjust: exact;
+          print-color-adjust: exact;
+        }
+        .note,
+        .warning,
+        th,
+        td:last-child {
+          -webkit-print-color-adjust: exact;
+          print-color-adjust: exact;
+        }
+        .badge {
+          -webkit-print-color-adjust: exact;
+          print-color-adjust: exact;
+        }
+        .logo {
+          -webkit-print-color-adjust: exact;
+          print-color-adjust: exact;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="header">
+      <div class="logo">CB</div>
+      <h1>OAuth Provider Setup Guide</h1>
+    </div>
+    <p class="subtitle">
+      ClipBox needs Google and Discord OAuth credentials to enable social login.
+      Follow the steps below and send back the 4 values listed at the end.
+    </p>
+
+    <hr class="divider" />
+
+    <h2><span class="badge badge-google">1</span> Google OAuth Setup</h2>
+    <ol>
+      <li>
+        Go to
+        <strong
+          ><a href="https://console.cloud.google.com/apis/credentials"
+            >Google Cloud Console → Credentials</a
+          ></strong
+        >
+      </li>
+      <li>Select or create a project</li>
+      <li>
+        Click <strong>"+ Create Credentials"</strong> →
+        <strong>"OAuth client ID"</strong>
+      </li>
+      <li>Application type: <strong>Web application</strong></li>
+      <li>Name: <strong>ClipBox</strong></li>
+      <li>Under <strong>Authorized redirect URIs</strong>, add:</li>
+    </ol>
+    <div class="url-box">
+      https://dwkuvswyoabmnqbyfyvm.supabase.co/auth/v1/callback
+    </div>
+    <ol start="7">
+      <li>Click <strong>Create</strong></li>
+      <li>
+        Copy the <strong>Client ID</strong> and <strong>Client Secret</strong>
+      </li>
+    </ol>
+    <div class="note">
+      <strong>Note:</strong> If prompted to configure the OAuth consent screen
+      first, set it to "External", add the app name "ClipBox", and your email as
+      the support contact. No scopes need to be added.
+    </div>
+
+    <hr class="divider" />
+
+    <h2><span class="badge badge-discord">2</span> Discord OAuth Setup</h2>
+    <ol>
+      <li>
+        Go to
+        <strong
+          ><a href="https://discord.com/developers/applications"
+            >Discord Developer Portal</a
+          ></strong
+        >
+      </li>
+      <li>
+        Click <strong>"New Application"</strong> → Name it
+        <strong>ClipBox</strong> → Create
+      </li>
+      <li>Go to the <strong>OAuth2</strong> tab in the left sidebar</li>
+      <li>Copy the <strong>Client ID</strong> from the top</li>
+      <li>
+        Under <strong>Client Secret</strong>, click
+        <strong>"Reset Secret"</strong> and copy it
+      </li>
+      <li>
+        Under <strong>Redirects</strong>, click
+        <strong>"Add Redirect"</strong> and enter:
+      </li>
+    </ol>
+    <div class="url-box">
+      https://dwkuvswyoabmnqbyfyvm.supabase.co/auth/v1/callback
+    </div>
+    <ol start="7">
+      <li>Click <strong>Save Changes</strong></li>
+    </ol>
+
+    <hr class="divider" />
+
+    <h2><span class="badge badge-send">3</span> What To Send Back</h2>
+    <p style="font-size: 14px; color: #475569; margin-bottom: 12px">
+      Please send the following 4 values:
+    </p>
+
+    <table>
+      <tr>
+        <th>Provider</th>
+        <th>Value</th>
+      </tr>
+      <tr>
+        <td><strong>Google</strong> Client ID</td>
+        <td>paste here</td>
+      </tr>
+      <tr>
+        <td><strong>Google</strong> Client Secret</td>
+        <td>paste here</td>
+      </tr>
+      <tr>
+        <td><strong>Discord</strong> Client ID</td>
+        <td>paste here</td>
+      </tr>
+      <tr>
+        <td><strong>Discord</strong> Client Secret</td>
+        <td>paste here</td>
+      </tr>
+    </table>
+
+    <div class="warning">
+      <strong>Security:</strong> Send these credentials securely (DM, not a
+      public channel). They are private API keys.
+    </div>
+
+    <div class="footer">ClipBox — Get Paid to Clip</div>
+  </body>
+</html>

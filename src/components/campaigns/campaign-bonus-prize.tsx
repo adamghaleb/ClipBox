@@ -14,7 +14,13 @@ export function CampaignBonusPrize({
 
   const inner = (
     <>
-      <div className={variant === "page" ? "mb-3 flex items-center gap-2" : "mb-2 flex items-center gap-2"}>
+      <div
+        className={
+          variant === "page"
+            ? "mb-3 flex items-center gap-2"
+            : "mb-2 flex items-center gap-2"
+        }
+      >
         <Trophy
           className={
             variant === "page"

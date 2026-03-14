@@ -21,11 +21,19 @@ export function CampaignHowItWorks({
       <SectionHeading icon={Play} variant={variant}>
         How It Works
       </SectionHeading>
-      <div className={variant === "page" ? "flex flex-col gap-4" : "flex flex-col gap-3"}>
+      <div
+        className={
+          variant === "page" ? "flex flex-col gap-4" : "flex flex-col gap-3"
+        }
+      >
         {steps.map((item) => (
           <div
             key={item.step}
-            className={variant === "page" ? "flex items-start gap-4" : "flex items-start gap-3"}
+            className={
+              variant === "page"
+                ? "flex items-start gap-4"
+                : "flex items-start gap-3"
+            }
           >
             <div
               className={
