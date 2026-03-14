@@ -31,6 +31,7 @@ const statusBadgeMap: Record<
   APPROVED: { label: "Approved", variant: "green" },
   REJECTED: { label: "Rejected", variant: "red" },
   FLAGGED: { label: "Flagged", variant: "red" },
+  ADMIN_APPROVED: { label: "Admin Approved", variant: "blue" },
 };
 
 function truncateUrl(url: string): string {

@@ -97,7 +97,9 @@ export function mapStoreSubmissionToUI(
     videoUrl: submission.videoUrl,
     platform: submission.platform,
     status:
-      submission.status === "PENDING" ? "PENDING_REVIEW" : submission.status,
+      submission.status === "PENDING"
+        ? "PENDING_REVIEW"
+        : (submission.status as UISubmission["status"]),
     createdAt: submission.submittedAt,
     reviewedAt: submission.reviewedAt,
     rejectionReason: submission.rejectionReason,

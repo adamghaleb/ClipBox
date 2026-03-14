@@ -7,6 +7,13 @@ import { create } from "zustand";
 import { createClient } from "./client";
 import { withSupabaseRetry } from "@/lib/retry";
 import { logError } from "@/lib/logger";
+import { logAuditEvent } from "@/lib/audit";
+import {
+  calculateRank,
+  calculateStreak,
+  checkBadgeEligibility,
+} from "@/lib/gamification";
+import type { BadgeId } from "@/lib/gamification";
 import { useToastStore } from "@/hooks/use-toast";
 
 // Helper to show toasts from outside React components
@@ -118,6 +125,11 @@ export type User = {
   referredBy?: string;
   referralCount: number;
   referralEarnings: number;
+  xp: number;
+  rank: string;
+  badges: string[];
+  streak: number;
+  lastSubmissionDate?: string;
 };
 
 export type Campaign = {
@@ -312,6 +324,11 @@ function profileToUser(row: Record<string, unknown>): User {
     referredBy: (row.referred_by as string) || undefined,
     referralCount: (row.referral_count as number) || 0,
     referralEarnings: Number(row.referral_earnings) || 0,
+    xp: (row.xp as number) || 0,
+    rank: (row.rank as string) || "Rookie",
+    badges: (row.badges as string[]) || [],
+    streak: (row.streak as number) || 0,
+    lastSubmissionDate: (row.last_submission_date as string) || undefined,
   };
 }
 
@@ -1235,6 +1252,17 @@ export const useDB = create<DBState>((set, get) => ({
         supabase.from("campaigns").update({ status: "PAUSED" }).eq("id", id),
       );
       toast("success", "Campaign paused.");
+      const { currentUser } = get();
+      if (currentUser) {
+        logAuditEvent({
+          userId: currentUser.id,
+          username: currentUser.username,
+          action: "campaign.paused",
+          targetType: "campaign",
+          targetId: id,
+          metadata: { campaignName: campaign.name },
+        });
+      }
     } catch (err) {
       set((s) => ({
         campaigns: s.campaigns.map((c) => (c.id === id ? campaign : c)),
@@ -1260,6 +1288,17 @@ export const useDB = create<DBState>((set, get) => ({
         supabase.from("campaigns").update({ status: "ACTIVE" }).eq("id", id),
       );
       toast("success", "Campaign resumed.");
+      const { currentUser } = get();
+      if (currentUser) {
+        logAuditEvent({
+          userId: currentUser.id,
+          username: currentUser.username,
+          action: "campaign.resumed",
+          targetType: "campaign",
+          targetId: id,
+          metadata: { campaignName: campaign.name },
+        });
+      }
     } catch (err) {
       set((s) => ({
         campaigns: s.campaigns.map((c) => (c.id === id ? campaign : c)),
@@ -1285,6 +1324,17 @@ export const useDB = create<DBState>((set, get) => ({
         supabase.from("campaigns").update({ status: "ENDED" }).eq("id", id),
       );
       toast("success", "Campaign archived.");
+      const { currentUser } = get();
+      if (currentUser) {
+        logAuditEvent({
+          userId: currentUser.id,
+          username: currentUser.username,
+          action: "campaign.archived",
+          targetType: "campaign",
+          targetId: id,
+          metadata: { campaignName: campaign.name },
+        });
+      }
     } catch (err) {
       set((s) => ({
         campaigns: s.campaigns.map((c) => (c.id === id ? campaign : c)),
@@ -1579,6 +1629,16 @@ export const useDB = create<DBState>((set, get) => ({
           .eq("id", id),
       );
       toast("success", "Submission rejected.");
+      if (currentUser) {
+        logAuditEvent({
+          userId: currentUser.id,
+          username: currentUser.username,
+          action: "submission.rejected",
+          targetType: "submission",
+          targetId: id,
+          metadata: { reason },
+        });
+      }
       // Trigger notification
       get().addNotification(
         "Submission rejected",
@@ -1611,6 +1671,17 @@ export const useDB = create<DBState>((set, get) => ({
           .eq("id", id),
       );
       toast("success", "Submission flagged for review.");
+      const { currentUser } = get();
+      if (currentUser) {
+        logAuditEvent({
+          userId: currentUser.id,
+          username: currentUser.username,
+          action: "submission.flagged",
+          targetType: "submission",
+          targetId: id,
+          metadata: { reason },
+        });
+      }
     } catch (err) {
       toast("error", "Failed to flag submission. Please try again.");
       logError("flagSubmission", err);
@@ -1948,6 +2019,17 @@ export const useDB = create<DBState>((set, get) => ({
         "success",
         `User ${status === "suspended" ? "suspended" : "activated"}.`,
       );
+      const { currentUser } = get();
+      if (currentUser) {
+        logAuditEvent({
+          userId: currentUser.id,
+          username: currentUser.username,
+          action:
+            status === "suspended" ? "user.suspended" : "user.unsuspended",
+          targetType: "user",
+          targetId: userId,
+        });
+      }
     } catch (err) {
       toast("error", "Failed to update user status. Please try again.");
       logError("updateUserStatus", err);
@@ -2206,6 +2288,460 @@ export const useDB = create<DBState>((set, get) => ({
     } catch (err) {
       logError("fetchCreatorAnalytics", err);
       toast("error", "Failed to load analytics data.");
+    }
+  },
+
+  // ── Steam/Discord Integration (#35) ──
+  linkSteamAccount: async (userId, steamId, steamProfile) => {
+    const { currentUser } = get();
+    if (!currentUser || currentUser.id !== userId) return;
+
+    const VERIFIED_GAMER_HOURS = 50;
+    const verifiedGamer = steamProfile.hoursPlayed >= VERIFIED_GAMER_HOURS;
+
+    const updated = {
+      ...currentUser,
+      steamId,
+      steamProfile,
+      verifiedGamer,
+    };
+
+    set((s) => ({
+      currentUser: updated,
+      users: s.users.map((u) => (u.id === userId ? updated : u)),
+    }));
+
+    const supabase = getClient();
+    try {
+      await withSupabaseRetry(async () =>
+        supabase
+          .from("profiles")
+          .update({
+            steam_id: steamId,
+            steam_profile: steamProfile,
+            verified_gamer: verifiedGamer,
+          })
+          .eq("id", userId),
+      );
+      toast(
+        "success",
+        verifiedGamer
+          ? "Steam linked! You earned the Verified Gamer badge."
+          : "Steam account linked successfully.",
+      );
+    } catch (err) {
+      set((s) => ({
+        currentUser,
+        users: s.users.map((u) => (u.id === userId ? currentUser : u)),
+      }));
+      toast("error", "Failed to link Steam account. Please try again.");
+      logError("linkSteamAccount", err);
+    }
+  },
+
+  linkDiscordAccount: async (userId, discordId, discordUsername) => {
+    const { currentUser } = get();
+    if (!currentUser || currentUser.id !== userId) return;
+
+    const updated = {
+      ...currentUser,
+      discordId,
+      discordUsername,
+    };
+
+    set((s) => ({
+      currentUser: updated,
+      users: s.users.map((u) => (u.id === userId ? updated : u)),
+    }));
+
+    const supabase = getClient();
+    try {
+      await withSupabaseRetry(async () =>
+        supabase
+          .from("profiles")
+          .update({
+            discord_id: discordId,
+            discord_username: discordUsername,
+          })
+          .eq("id", userId),
+      );
+      toast("success", "Discord account linked successfully.");
+    } catch (err) {
+      set((s) => ({
+        currentUser,
+        users: s.users.map((u) => (u.id === userId ? currentUser : u)),
+      }));
+      toast("error", "Failed to link Discord account. Please try again.");
+      logError("linkDiscordAccount", err);
+    }
+  },
+
+  unlinkPlatform: async (userId, platform) => {
+    const { currentUser } = get();
+    if (!currentUser || currentUser.id !== userId) return;
+
+    const updates: Partial<User> =
+      platform === "steam"
+        ? {
+            steamId: undefined,
+            steamProfile: undefined,
+            verifiedGamer: false,
+          }
+        : {
+            discordId: undefined,
+            discordUsername: undefined,
+          };
+
+    const updated = { ...currentUser, ...updates };
+
+    set((s) => ({
+      currentUser: updated,
+      users: s.users.map((u) => (u.id === userId ? updated : u)),
+    }));
+
+    const supabase = getClient();
+    const dbUpdates =
+      platform === "steam"
+        ? { steam_id: null, steam_profile: null, verified_gamer: false }
+        : { discord_id: null, discord_username: null };
+
+    try {
+      await withSupabaseRetry(async () =>
+        supabase.from("profiles").update(dbUpdates).eq("id", userId),
+      );
+      toast(
+        "success",
+        `${platform === "steam" ? "Steam" : "Discord"} account disconnected.`,
+      );
+    } catch (err) {
+      set((s) => ({
+        currentUser,
+        users: s.users.map((u) => (u.id === userId ? currentUser : u)),
+      }));
+      toast("error", `Failed to unlink ${platform}. Please try again.`);
+      logError("unlinkPlatform", err);
+    }
+  },
+
+  // ── Referral System (#38) ──
+  applyReferralCode: async (userId, code) => {
+    const { currentUser, users } = get();
+    if (!currentUser) return;
+
+    const referrer = users.find((u) => u.referralCode === code);
+
+    const supabase = getClient();
+    try {
+      const referrerData = referrer
+        ? referrer
+        : await withSupabaseRetry(async () =>
+            supabase
+              .from("profiles")
+              .select("id, referral_code")
+              .eq("referral_code", code)
+              .single(),
+          );
+
+      if (!referrerData || !("id" in referrerData)) {
+        toast("error", "Invalid referral code.");
+        return;
+      }
+
+      const referrerId = referrerData.id as string;
+
+      if (referrerId === userId) {
+        toast("error", "You cannot use your own referral code.");
+        return;
+      }
+
+      await withSupabaseRetry(async () =>
+        supabase
+          .from("profiles")
+          .update({
+            referred_by: referrerId,
+            available_balance: currentUser.availableBalance + 2,
+          })
+          .eq("id", userId),
+      );
+
+      await withSupabaseRetry(async () =>
+        supabase.rpc("increment_referral_count", { p_user_id: referrerId }),
+      ).catch(() =>
+        withSupabaseRetry(async () =>
+          supabase
+            .from("profiles")
+            .update({ referral_count: (referrer?.referralCount ?? 0) + 1 })
+            .eq("id", referrerId),
+        ),
+      );
+
+      set((s) => ({
+        currentUser: s.currentUser
+          ? {
+              ...s.currentUser,
+              referredBy: referrerId,
+              availableBalance: s.currentUser.availableBalance + 2,
+            }
+          : null,
+        users: s.users.map((u) => {
+          if (u.id === userId)
+            return {
+              ...u,
+              referredBy: referrerId,
+              availableBalance: u.availableBalance + 2,
+            };
+          if (u.id === referrerId)
+            return { ...u, referralCount: u.referralCount + 1 };
+          return u;
+        }),
+      }));
+
+      toast("success", "Referral code applied! $2 bonus credited.");
+    } catch (err) {
+      toast("error", "Failed to apply referral code. Please try again.");
+      logError("applyReferralCode", err);
+    }
+  },
+
+  processReferralBonus: async (referrerId, _refereeId) => {
+    const { users } = get();
+    const referrer = users.find((u) => u.id === referrerId);
+
+    const supabase = getClient();
+    try {
+      await withSupabaseRetry(async () =>
+        supabase.rpc("credit_referral_bonus", {
+          p_referrer_id: referrerId,
+          p_bonus: 5,
+        }),
+      ).catch(() =>
+        withSupabaseRetry(async () =>
+          supabase
+            .from("profiles")
+            .update({
+              available_balance: (referrer?.availableBalance ?? 0) + 5,
+              referral_earnings: (referrer?.referralEarnings ?? 0) + 5,
+            })
+            .eq("id", referrerId),
+        ),
+      );
+
+      set((s) => ({
+        users: s.users.map((u) =>
+          u.id === referrerId
+            ? {
+                ...u,
+                availableBalance: u.availableBalance + 5,
+                referralEarnings: u.referralEarnings + 5,
+              }
+            : u,
+        ),
+      }));
+
+      toast("success", "Referral bonus credited.");
+    } catch (err) {
+      toast("error", "Failed to process referral bonus.");
+      logError("processReferralBonus", err);
+    }
+  },
+
+  fetchReferralStats: async (userId) => {
+    const { currentUser } = get();
+
+    if (currentUser && currentUser.id === userId) {
+      return {
+        referralCount: currentUser.referralCount,
+        referralEarnings: currentUser.referralEarnings,
+      };
+    }
+
+    const supabase = getClient();
+    try {
+      const data = await withSupabaseRetry(async () =>
+        supabase
+          .from("profiles")
+          .select("referral_count, referral_earnings")
+          .eq("id", userId)
+          .single(),
+      );
+
+      return {
+        referralCount: (data as Record<string, number>)?.referral_count ?? 0,
+        referralEarnings:
+          (data as Record<string, number>)?.referral_earnings ?? 0,
+      };
+    } catch (err) {
+      logError("fetchReferralStats", err);
+      return { referralCount: 0, referralEarnings: 0 };
+    }
+  },
+
+  // ── Owner Review (Brand Review Workflow #34) ──
+
+  fetchOwnerReviewQueue: async (campaignId) => {
+    const supabase = getClient();
+    try {
+      const data = await withSupabaseRetry(async () =>
+        supabase
+          .from("submissions")
+          .select("*")
+          .eq("campaign_id", campaignId)
+          .eq("status", "ADMIN_APPROVED")
+          .order("submitted_at", { ascending: false }),
+      );
+      const rows = ((data as unknown[]) || []) as Record<string, unknown>[];
+      set({ ownerReviewQueue: rows.map((r) => submissionRowToEntity(r)) });
+    } catch (err) {
+      logError("fetchOwnerReviewQueue", err);
+      toast("error", "Failed to load review queue.");
+    }
+  },
+
+  ownerApproveSubmission: async (submissionId) => {
+    const { currentUser, campaigns } = get();
+    const sub = get().ownerReviewQueue.find((s) => s.id === submissionId);
+    if (!sub) return;
+
+    const campaign = campaigns.find((c) => c.id === sub.campaignId);
+    const cpm = campaign?.cpmRate ?? 0;
+    const earnings = Math.round(((sub.views * cpm) / 1000) * 100) / 100;
+
+    // Optimistic update
+    set((s) => ({
+      ownerReviewQueue: s.ownerReviewQueue.filter((r) => r.id !== submissionId),
+      submissions: s.submissions.map((r) =>
+        r.id === submissionId
+          ? {
+              ...r,
+              status: "APPROVED" as const,
+              estimatedEarnings: earnings,
+              reviewedAt: now(),
+              reviewedBy: currentUser?.id,
+            }
+          : r,
+      ),
+    }));
+
+    const supabase = getClient();
+    try {
+      await withSupabaseRetry(async () =>
+        supabase
+          .from("submissions")
+          .update({
+            status: "APPROVED",
+            estimated_earnings: earnings,
+            reviewed_at: now(),
+            reviewed_by: currentUser?.id,
+          })
+          .eq("id", submissionId),
+      );
+      toast("success", "Submission approved by brand.");
+    } catch (err) {
+      toast("error", "Failed to approve submission.");
+      logError("ownerApproveSubmission", err);
+    }
+  },
+
+  ownerRequestRevision: async (submissionId, notes) => {
+    // Optimistic update
+    set((s) => ({
+      ownerReviewQueue: s.ownerReviewQueue.filter((r) => r.id !== submissionId),
+      submissions: s.submissions.map((r) =>
+        r.id === submissionId
+          ? {
+              ...r,
+              status: "PENDING" as const,
+              revisionNotes: notes,
+            }
+          : r,
+      ),
+    }));
+
+    const supabase = getClient();
+    try {
+      await withSupabaseRetry(async () =>
+        supabase
+          .from("submissions")
+          .update({
+            status: "PENDING",
+            revision_notes: notes,
+          })
+          .eq("id", submissionId),
+      );
+      toast("success", "Revision requested — submission returned to queue.");
+    } catch (err) {
+      toast("error", "Failed to request revision.");
+      logError("ownerRequestRevision", err);
+    }
+  },
+
+  ownerRejectSubmission: async (submissionId, reason) => {
+    // Optimistic update
+    set((s) => ({
+      ownerReviewQueue: s.ownerReviewQueue.filter((r) => r.id !== submissionId),
+      submissions: s.submissions.map((r) =>
+        r.id === submissionId
+          ? {
+              ...r,
+              status: "REJECTED" as const,
+              rejectionReason: reason,
+              estimatedEarnings: 0,
+            }
+          : r,
+      ),
+    }));
+
+    const supabase = getClient();
+    try {
+      await withSupabaseRetry(async () =>
+        supabase
+          .from("submissions")
+          .update({
+            status: "REJECTED",
+            rejection_reason: reason,
+            estimated_earnings: 0,
+          })
+          .eq("id", submissionId),
+      );
+      toast("success", "Submission rejected by brand.");
+    } catch (err) {
+      toast("error", "Failed to reject submission.");
+      logError("ownerRejectSubmission", err);
+    }
+  },
+
+  // ── Audit Logging (#36) ──
+
+  fetchAuditLogs: async (filters) => {
+    const supabase = getClient();
+    try {
+      let query = supabase
+        .from("audit_logs")
+        .select("*")
+        .order("created_at", { ascending: false });
+
+      if (filters?.action) {
+        query = query.eq("action", filters.action);
+      }
+      if (filters?.userId) {
+        query = query.eq("user_id", filters.userId);
+      }
+      if (filters?.targetType) {
+        query = query.eq("target_type", filters.targetType);
+      }
+      if (filters?.startDate) {
+        query = query.gte("created_at", filters.startDate);
+      }
+      if (filters?.endDate) {
+        query = query.lte("created_at", filters.endDate + "T23:59:59.999Z");
+      }
+
+      const data = await withSupabaseRetry(async () => query);
+      const rows = ((data as unknown[]) || []) as Record<string, unknown>[];
+      set({ auditLogs: rows.map((r) => auditLogRowToEntity(r)) });
+    } catch (err) {
+      logError("fetchAuditLogs", err);
+      toast("error", "Failed to load audit logs.");
     }
   },
 }));
