@@ -500,12 +500,52 @@ textarea {
   outline-offset: 2px;
 }
 
+/* ═══ KPI FLASH — Change blindness prevention ═══════════════ */
+
+@keyframes kpi-flash {
+  0% {
+    background-color: rgba(37, 99, 235, 0.2);
+    box-shadow: 0 0 12px rgba(37, 99, 235, 0.15);
+  }
+  100% {
+    background-color: transparent;
+    box-shadow: none;
+  }
+}
+
+.kpi-flash {
+  animation: kpi-flash 0.8s ease-out;
+  border-radius: 4px;
+}
+
+/* ═══ ROW HIGHLIGHT — Submission status change ══════════════ */
+
+@keyframes row-highlight {
+  0% {
+    background-color: rgba(37, 99, 235, 0.12);
+  }
+  100% {
+    background-color: transparent;
+  }
+}
+
+.row-highlight {
+  animation: row-highlight 1.5s ease-out;
+}
+
 /* ═══ REDUCED MOTION ═══════════════════════════════════════════ */
 
 @media (prefers-reduced-motion: reduce) {
   .celebration-pop,
-  .pulse-ring {
+  .pulse-ring,
+  .kpi-flash,
+  .row-highlight,
+  .animate-count {
     animation: none;
+  }
+
+  .progress-fill {
+    transition-duration: 0.01ms;
   }
 
   a,
