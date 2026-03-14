@@ -1,13 +1,15 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useState, useMemo, useCallback, Suspense } from "react";
 import { mockCampaigns } from "@/lib/mock-data";
 import { mockTopClips } from "@/lib/mock-data";
-import { cn } from "@/lib/utils";
+import { cn, formatTimeAgo } from "@/lib/utils";
 import { CampaignCard } from "@/components/campaigns/campaign-card";
 import { CampaignDetailDrawer } from "@/components/campaigns/campaign-detail-drawer";
+import { useRecentlyViewedStore, type RecentCampaign } from "@/lib/store";
+import { useUrlFilters } from "@/hooks/use-url-filters";
 import type { Campaign, SocialPlatform } from "@/types";
-import { Search, SlidersHorizontal, ChevronDown } from "lucide-react";
+import { Search, SlidersHorizontal, ChevronDown, Clock } from "lucide-react";
 
 // ─── Filter Pill ───────────────────────────────────────────────────────────────
 
@@ -130,18 +132,33 @@ const GAME_CATEGORIES = [
   { value: "pc_singleplayer", label: "PC Singleplayer" },
 ];
 
-// ─── Page Component ────────────────────────────────────────────────────────────
+// ─── Filter defaults for URL sync ──────────────────────────────────────────
 
-export default function CampaignsPage() {
-  // Filter state
-  const [search, setSearch] = useState("");
-  const [selectedPlatforms, setSelectedPlatforms] = useState<SocialPlatform[]>(
-    [],
-  );
-  const [selectedTypes, setSelectedTypes] = useState<string[]>([]);
-  const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
-  const [selectedStatuses, setSelectedStatuses] = useState<string[]>([]);
-  const [sortBy, setSortBy] = useState<SortOption>("newest");
+const FILTER_DEFAULTS = {
+  q: "" as string,
+  platform: [] as string[],
+  type: [] as string[],
+  category: [] as string[],
+  status: [] as string[],
+  sort: "newest" as string,
+};
+
+// ─── Inner Page (needs Suspense for useSearchParams) ──────────────────────
+
+function CampaignsPageInner() {
+  const { filters, setFilter, clearFilters } = useUrlFilters(FILTER_DEFAULTS);
+
+  // Extract typed filter values
+  const search = (filters.q as string) || "";
+  const selectedPlatforms = (filters.platform as string[]) || [];
+  const selectedTypes = (filters.type as string[]) || [];
+  const selectedCategories = (filters.category as string[]) || [];
+  const selectedStatuses = (filters.status as string[]) || [];
+  const sortBy = ((filters.sort as string) || "newest") as SortOption;
+
+  // Recently viewed
+  const recentCampaigns = useRecentlyViewedStore((s) => s.recentCampaigns);
+  const addRecentCampaign = useRecentlyViewedStore((s) => s.addRecentCampaign);
 
   // Drawer state
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -150,28 +167,15 @@ export default function CampaignsPage() {
   );
 
   // Toggle helpers
-  function togglePlatform(p: SocialPlatform) {
-    setSelectedPlatforms((prev) =>
-      prev.includes(p) ? prev.filter((x) => x !== p) : [...prev, p],
-    );
-  }
-
-  function toggleType(t: string) {
-    setSelectedTypes((prev) =>
-      prev.includes(t) ? prev.filter((x) => x !== t) : [...prev, t],
-    );
-  }
-
-  function toggleCategory(c: string) {
-    setSelectedCategories((prev) =>
-      prev.includes(c) ? prev.filter((x) => x !== c) : [...prev, c],
-    );
-  }
-
-  function toggleStatus(s: string) {
-    setSelectedStatuses((prev) =>
-      prev.includes(s) ? prev.filter((x) => x !== s) : [...prev, s],
-    );
+  function toggleFilter(
+    key: "platform" | "type" | "category" | "status",
+    value: string,
+  ) {
+    const current = (filters[key] as string[]) || [];
+    const next = current.includes(value)
+      ? current.filter((x) => x !== value)
+      : [...current, value];
+    setFilter(key, next);
   }
 
   // Filtered + sorted campaigns
@@ -191,7 +195,9 @@ export default function CampaignsPage() {
     // Platform filter
     if (selectedPlatforms.length > 0) {
       campaigns = campaigns.filter((c) =>
-        selectedPlatforms.some((p) => c.platforms.includes(p)),
+        selectedPlatforms.some((p) =>
+          c.platforms.includes(p as SocialPlatform),
+        ),
       );
     }
 
@@ -250,17 +256,16 @@ export default function CampaignsPage() {
     selectedCategories.length > 0 ||
     selectedStatuses.length > 0;
 
-  function clearFilters() {
-    setSelectedPlatforms([]);
-    setSelectedTypes([]);
-    setSelectedCategories([]);
-    setSelectedStatuses([]);
-    setSearch("");
-  }
-
   function openDrawer(campaign: Campaign) {
     setSelectedCampaign(campaign);
     setDrawerOpen(true);
+    // Track recently viewed
+    addRecentCampaign({
+      id: campaign.id,
+      name: campaign.name,
+      ownerName: campaign.ownerName,
+      thumbnail: campaign.thumbnail,
+    });
   }
 
   return (
@@ -276,6 +281,43 @@ export default function CampaignsPage() {
           </p>
         </div>
 
+        {/* Recently Viewed */}
+        {recentCampaigns.length > 0 && !search && !hasFilters && (
+          <div className="mb-6">
+            <div className="mb-3 flex items-center gap-2">
+              <Clock className="h-4 w-4 text-text-muted" />
+              <h2 className="text-sm font-semibold text-text-secondary">
+                Recently Viewed
+              </h2>
+            </div>
+            <div className="flex gap-3 overflow-x-auto pb-2 -mx-4 px-4 scrollbar-thin">
+              {recentCampaigns.slice(0, 5).map((recent) => {
+                const campaign = mockCampaigns.find((c) => c.id === recent.id);
+                if (!campaign) return null;
+                return (
+                  <button
+                    key={recent.id}
+                    onClick={() => openDrawer(campaign)}
+                    className="flex shrink-0 items-center gap-3 rounded-xl border border-border bg-bg-card px-4 py-3 transition-colors hover:bg-bg-card-hover"
+                  >
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-bg-elevated text-xs font-bold text-text-muted">
+                      {recent.ownerName.charAt(0)}
+                    </div>
+                    <div className="text-left">
+                      <p className="text-sm font-medium text-text-primary truncate max-w-[160px]">
+                        {recent.name}
+                      </p>
+                      <p className="text-xs text-text-muted">
+                        {formatTimeAgo(new Date(recent.viewedAt))}
+                      </p>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
         {/* Search bar */}
         <div className="mb-5">
           <div className="relative max-w-lg">
@@ -283,7 +325,7 @@ export default function CampaignsPage() {
             <input
               type="text"
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(e) => setFilter("q", e.target.value)}
               placeholder="Search by campaign name or brand..."
               className="h-10 w-full rounded-xl border border-border bg-bg-elevated pl-10 pr-4 text-sm text-text-primary placeholder:text-text-muted outline-none transition-colors focus:border-brand/50 focus:ring-1 focus:ring-brand/20"
             />
@@ -302,7 +344,7 @@ export default function CampaignsPage() {
                 key={p.value}
                 label={p.label}
                 selected={selectedPlatforms.includes(p.value)}
-                onClick={() => togglePlatform(p.value)}
+                onClick={() => toggleFilter("platform", p.value)}
               />
             ))}
           </div>
@@ -317,7 +359,7 @@ export default function CampaignsPage() {
                 key={t.value}
                 label={t.label}
                 selected={selectedTypes.includes(t.value)}
-                onClick={() => toggleType(t.value)}
+                onClick={() => toggleFilter("type", t.value)}
               />
             ))}
           </div>
@@ -332,7 +374,7 @@ export default function CampaignsPage() {
                 key={c.value}
                 label={c.label}
                 selected={selectedCategories.includes(c.value)}
-                onClick={() => toggleCategory(c.value)}
+                onClick={() => toggleFilter("category", c.value)}
               />
             ))}
           </div>
@@ -348,19 +390,22 @@ export default function CampaignsPage() {
                   key={s.value}
                   label={s.label}
                   selected={selectedStatuses.includes(s.value)}
-                  onClick={() => toggleStatus(s.value)}
+                  onClick={() => toggleFilter("status", s.value)}
                 />
               ))}
               {hasFilters && (
                 <button
-                  onClick={clearFilters}
+                  onClick={() => clearFilters()}
                   className="ml-2 text-xs font-medium text-brand transition-colors hover:text-brand-light"
                 >
                   Clear all
                 </button>
               )}
             </div>
-            <SortDropdown value={sortBy} onChange={setSortBy} />
+            <SortDropdown
+              value={sortBy}
+              onChange={(v) => setFilter("sort", v)}
+            />
           </div>
         </div>
 
@@ -396,7 +441,7 @@ export default function CampaignsPage() {
             </p>
             {hasFilters && (
               <button
-                onClick={clearFilters}
+                onClick={() => clearFilters()}
                 className="mt-3 text-sm font-medium text-brand transition-colors hover:text-brand-light"
               >
                 Clear all filters
@@ -414,5 +459,24 @@ export default function CampaignsPage() {
         onClose={() => setDrawerOpen(false)}
       />
     </>
+  );
+}
+
+// ─── Page Component (wraps inner in Suspense for useSearchParams) ───────────
+
+export default function CampaignsPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="mx-auto w-full max-w-7xl px-4 py-6 lg:px-8">
+          <div className="mb-6">
+            <div className="h-8 w-48 skeleton" />
+            <div className="mt-2 h-4 w-72 skeleton" />
+          </div>
+        </div>
+      }
+    >
+      <CampaignsPageInner />
+    </Suspense>
   );
 }

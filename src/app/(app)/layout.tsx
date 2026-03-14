@@ -1,9 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
+import { CommandPalette } from "@/components/ui/command-palette";
+import { NotificationCenter } from "@/components/ui/notification-center";
+import { useAppStore } from "@/lib/store";
 import {
   LayoutDashboard,
   Megaphone,
@@ -15,6 +18,7 @@ import {
   Menu,
   X,
   ChevronLeft,
+  Command,
 } from "lucide-react";
 
 const navItems = [
@@ -30,6 +34,28 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
+  const addRecentPage = useAppStore((s) => s.addRecentPage);
+
+  // Track recent pages
+  useEffect(() => {
+    const navItem = navItems.find(
+      (item) => pathname === item.href || pathname.startsWith(item.href + "/"),
+    );
+    if (navItem) {
+      addRecentPage(navItem.href, navItem.label);
+    }
+  }, [pathname, addRecentPage]);
+
+  // Trigger command palette by clicking the search bar
+  function openCommandPalette() {
+    document.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "k",
+        metaKey: true,
+        bubbles: true,
+      }),
+    );
+  }
 
   // Full-screen routes that skip sidebar + top bar
   const isFullScreen = pathname.startsWith("/onboarding");
@@ -40,6 +66,9 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="flex h-screen overflow-hidden bg-bg-base">
+      {/* Command Palette (rendered globally) */}
+      <CommandPalette />
+
       {/* Mobile overlay */}
       {sidebarOpen && (
         <div
@@ -138,7 +167,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           </ul>
         </nav>
 
-        {/* Sidebar footer — expand button when collapsed */}
+        {/* Sidebar footer -- expand button when collapsed */}
         {collapsed && (
           <div className="border-t border-border p-3">
             <button
@@ -171,20 +200,25 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             <Menu className="h-5 w-5" />
           </button>
 
-          {/* Search bar */}
+          {/* Search bar — triggers command palette */}
           <div className="flex flex-1 items-center">
-            <div className="relative w-full max-w-md">
-              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-muted" />
-              <input
-                type="text"
-                placeholder="Search campaigns, creators..."
-                className="h-9 w-full rounded-xl border border-border bg-bg-elevated pl-9 pr-4 text-sm text-text-primary placeholder:text-text-muted outline-none transition-colors focus:border-brand/50 focus:ring-1 focus:ring-brand/20"
-              />
-            </div>
+            <button
+              onClick={openCommandPalette}
+              className="relative flex w-full max-w-md items-center gap-2 rounded-xl border border-border bg-bg-elevated px-3 py-2 text-left transition-colors hover:border-border-strong"
+            >
+              <Search className="h-4 w-4 shrink-0 text-text-muted" />
+              <span className="flex-1 text-sm text-text-muted">
+                Search campaigns, creators...
+              </span>
+              <kbd className="hidden sm:inline-flex items-center gap-0.5 rounded-md border border-border bg-bg-surface px-1.5 py-0.5 text-[10px] font-medium text-text-muted">
+                <Command className="h-2.5 w-2.5" />K
+              </kbd>
+            </button>
           </div>
 
-          {/* User avatar */}
-          <div className="flex items-center gap-3">
+          {/* Right section: notifications + avatar */}
+          <div className="flex items-center gap-2">
+            <NotificationCenter />
             <div className="flex h-8 w-8 items-center justify-center rounded-full bg-brand/20 text-sm font-semibold text-brand">
               A
             </div>

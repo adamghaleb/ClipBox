@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo, useCallback, useRef } from "react";
+import { useState, useMemo, useCallback, useRef, useEffect } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -13,13 +13,20 @@ import {
   Image as ImageIcon,
   X,
   ExternalLink,
+  FileVideo,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { PlatformIcon } from "@/components/ui/platform-icon";
-import { cn, getCampaignTypeBadge, formatCurrency } from "@/lib/utils";
+import {
+  cn,
+  getCampaignTypeBadge,
+  formatCurrency,
+  formatTimeAgo,
+} from "@/lib/utils";
 import { mockCampaigns } from "@/lib/mock-data";
+import { useSubmissionDraftStore, useRecentlyViewedStore } from "@/lib/store";
 import type { Campaign, SocialPlatform } from "@/types";
 
 // ─── URL Platform detection ──────────────────────────────────────────────────
@@ -66,8 +73,19 @@ export default function SubmitPage() {
     (c) => c.id === campaignId || c.slug === campaignId,
   );
 
-  // Form state
-  const [videoUrl, setVideoUrl] = useState("");
+  // Draft store
+  const getDraft = useSubmissionDraftStore((s) => s.getDraft);
+  const saveDraft = useSubmissionDraftStore((s) => s.saveDraft);
+  const removeDraft = useSubmissionDraftStore((s) => s.removeDraft);
+  const hasDraft = useSubmissionDraftStore((s) => s.hasDraft);
+  const addRecentCampaign = useRecentlyViewedStore((s) => s.addRecentCampaign);
+
+  // Check for existing draft
+  const existingDraft = getDraft(campaignId);
+  const [showDraftBanner, setShowDraftBanner] = useState(!!existingDraft);
+
+  // Form state -- initialize from draft if available
+  const [videoUrl, setVideoUrl] = useState(existingDraft?.videoUrl ?? "");
   const [screenshotFile, setScreenshotFile] = useState<File | null>(null);
   const [screenshotPreview, setScreenshotPreview] = useState<string | null>(
     null,
@@ -75,10 +93,75 @@ export default function SubmitPage() {
   const [isDragging, setIsDragging] = useState(false);
   const [requirementChecks, setRequirementChecks] = useState<
     Record<string, boolean>
-  >({});
-  const [ftcAgreed, setFtcAgreed] = useState(false);
-  const [rulesAgreed, setRulesAgreed] = useState(false);
+  >(existingDraft?.requirementChecks ?? {});
+  const [ftcAgreed, setFtcAgreed] = useState(existingDraft?.ftcAgreed ?? false);
+  const [rulesAgreed, setRulesAgreed] = useState(
+    existingDraft?.rulesAgreed ?? false,
+  );
   const [submitted, setSubmitted] = useState(false);
+
+  // Track recently viewed campaign
+  useEffect(() => {
+    if (campaign) {
+      addRecentCampaign({
+        id: campaign.id,
+        name: campaign.name,
+        ownerName: campaign.ownerName,
+        thumbnail: campaign.thumbnail,
+      });
+    }
+  }, [campaign, addRecentCampaign]);
+
+  // Auto-save draft when form changes
+  useEffect(() => {
+    if (submitted || !campaign) return;
+
+    // Only save if there's some user input
+    const hasInput =
+      videoUrl.trim() !== "" ||
+      Object.values(requirementChecks).some(Boolean) ||
+      ftcAgreed ||
+      rulesAgreed;
+
+    if (hasInput) {
+      const timer = setTimeout(() => {
+        saveDraft({
+          campaignId,
+          videoUrl,
+          requirementChecks,
+          ftcAgreed,
+          rulesAgreed,
+          savedAt: new Date().toISOString(),
+        });
+      }, 1000); // Debounce 1s
+      return () => clearTimeout(timer);
+    }
+  }, [
+    videoUrl,
+    requirementChecks,
+    ftcAgreed,
+    rulesAgreed,
+    campaignId,
+    submitted,
+    campaign,
+    saveDraft,
+  ]);
+
+  // Restore draft handler
+  function restoreDraft() {
+    if (existingDraft) {
+      setVideoUrl(existingDraft.videoUrl);
+      setRequirementChecks(existingDraft.requirementChecks);
+      setFtcAgreed(existingDraft.ftcAgreed);
+      setRulesAgreed(existingDraft.rulesAgreed);
+    }
+    setShowDraftBanner(false);
+  }
+
+  function dismissDraft() {
+    removeDraft(campaignId);
+    setShowDraftBanner(false);
+  }
 
   // Detected platform from URL
   const detectedPlatform = useMemo(() => detectPlatform(videoUrl), [videoUrl]);
@@ -138,6 +221,8 @@ export default function SubmitPage() {
 
   function handleSubmit() {
     if (!canSubmit) return;
+    // Clear draft on successful submission
+    removeDraft(campaignId);
     setSubmitted(true);
   }
 
@@ -150,7 +235,8 @@ export default function SubmitPage() {
           Campaign not found
         </h1>
         <p className="mb-6 text-sm text-text-secondary">
-          The campaign you're looking for doesn't exist or has been removed.
+          The campaign you&apos;re looking for doesn&apos;t exist or has been
+          removed.
         </p>
         <Button variant="outline" onClick={() => router.push("/campaigns")}>
           Browse Campaigns
@@ -209,14 +295,14 @@ export default function SubmitPage() {
                     <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-brand" />
                     <span>
                       Once approved, earnings accumulate automatically based on
-                      the campaign's CPM rate (
+                      the campaign&apos;s CPM rate (
                       {formatCurrency(campaign.cpmRate)} per 1,000 views).
                     </span>
                   </li>
                   <li className="flex items-start gap-2">
                     <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-brand" />
                     <span>
-                      You'll receive a notification when your submission is
+                      You&apos;ll receive a notification when your submission is
                       reviewed.
                     </span>
                   </li>
@@ -257,6 +343,42 @@ export default function SubmitPage() {
         <ArrowLeft className="h-4 w-4" />
         Back to campaign
       </button>
+
+      {/* Draft resume banner */}
+      <AnimatePresence>
+        {showDraftBanner && existingDraft && (
+          <motion.div
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: "auto" }}
+            exit={{ opacity: 0, height: 0 }}
+            transition={{ duration: 0.3 }}
+          >
+            <Card className="mb-6 overflow-hidden">
+              <div className="flex items-center gap-4 p-4 bg-brand/5 border-l-4 border-l-brand">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand/10">
+                  <FileVideo className="h-4 w-4 text-brand" />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm font-semibold text-text-primary">
+                    Resume your draft
+                  </p>
+                  <p className="text-xs text-text-muted mt-0.5">
+                    Saved {formatTimeAgo(new Date(existingDraft.savedAt))}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Button variant="primary" size="sm" onClick={restoreDraft}>
+                    Resume
+                  </Button>
+                  <Button variant="ghost" size="sm" onClick={dismissDraft}>
+                    Discard
+                  </Button>
+                </div>
+              </div>
+            </Card>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Campaign header */}
       <Card className="mb-6 overflow-hidden">

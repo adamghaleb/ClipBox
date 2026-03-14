@@ -1,9 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
 import { mockCampaigns, mockTopClips } from "@/lib/mock-data";
+import { useRecentlyViewedStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import {
   formatCurrency,
@@ -158,8 +159,21 @@ function TopClipCard({ clip }: { clip: TopClip }) {
 export default function CampaignDetailPage() {
   const params = useParams();
   const campaignId = params.id as string;
+  const addRecentCampaign = useRecentlyViewedStore((s) => s.addRecentCampaign);
 
   const campaign = mockCampaigns.find((c) => c.id === campaignId);
+
+  // Track recently viewed
+  useEffect(() => {
+    if (campaign) {
+      addRecentCampaign({
+        id: campaign.id,
+        name: campaign.name,
+        ownerName: campaign.ownerName,
+        thumbnail: campaign.thumbnail,
+      });
+    }
+  }, [campaign, addRecentCampaign]);
 
   if (!campaign) {
     return (

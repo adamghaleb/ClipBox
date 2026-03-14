@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -8,7 +9,19 @@ import { StatCard } from "@/components/dashboard/stat-card";
 import { SubmissionRow } from "@/components/dashboard/submission-row";
 import { ActiveCampaignCard } from "@/components/dashboard/active-campaign-card";
 import { mockCampaigns, mockSubmissions } from "@/lib/mock-data";
-import { formatCurrency } from "@/lib/utils";
+import { formatCurrency, formatTimeAgo } from "@/lib/utils";
+import {
+  useOnboardingStore,
+  useRecentlyViewedStore,
+  useSubmissionDraftStore,
+} from "@/lib/store";
+import {
+  AlertTriangle,
+  ArrowRight,
+  Clock,
+  FileVideo,
+  Sparkles,
+} from "lucide-react";
 
 // Derived data from mock submissions
 const approvedSubmissions = mockSubmissions.filter(
@@ -34,7 +47,7 @@ const approvalRate = Math.round(
   (approvedSubmissions.length / mockSubmissions.length) * 100,
 );
 
-// Simulate "joined" campaigns — first 3 active ones
+// Simulate "joined" campaigns -- first 3 active ones
 const joinedCampaigns = mockCampaigns
   .filter((c) => c.status === "ACTIVE")
   .slice(0, 3);
@@ -53,12 +66,20 @@ const ITEMS_PER_PAGE = 10;
 
 export default function DashboardPage() {
   const [currentPage, setCurrentPage] = useState(1);
+  const completedOnboarding = useOnboardingStore((s) => s.completedOnboarding);
+  const lastOnboardingStep = useOnboardingStore((s) => s.lastOnboardingStep);
+  const recentCampaigns = useRecentlyViewedStore((s) => s.recentCampaigns);
+  const drafts = useSubmissionDraftStore((s) => s.drafts);
 
   const totalPages = Math.ceil(mockSubmissions.length / ITEMS_PER_PAGE);
   const paginatedSubmissions = mockSubmissions.slice(
     (currentPage - 1) * ITEMS_PER_PAGE,
     currentPage * ITEMS_PER_PAGE,
   );
+
+  // Find campaigns with saved drafts
+  const draftEntries = Object.entries(drafts);
+  const hasDrafts = draftEntries.length > 0;
 
   return (
     <div className="min-h-screen bg-bg-base">
@@ -70,6 +91,82 @@ export default function DashboardPage() {
             Track your campaigns, submissions, and earnings
           </p>
         </div>
+
+        {/* Incomplete Onboarding Nudge */}
+        {!completedOnboarding && lastOnboardingStep > 0 && (
+          <div className="mb-6">
+            <Card className="relative overflow-hidden">
+              <div className="absolute inset-0 bg-gradient-to-r from-status-amber/5 via-transparent to-transparent pointer-events-none" />
+              <div className="relative flex items-center gap-4 p-5">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-status-amber-bg">
+                  <AlertTriangle className="h-5 w-5 text-status-amber" />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <h3 className="text-sm font-semibold text-text-primary">
+                    Complete Your Profile Setup
+                  </h3>
+                  <p className="text-xs text-text-muted mt-0.5">
+                    You left onboarding at step {lastOnboardingStep} of 6.
+                    Finish setup to get recommended for campaigns.
+                  </p>
+                </div>
+                <Link href="/onboarding">
+                  <Button variant="outline" size="sm" className="shrink-0">
+                    Resume Setup
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </Button>
+                </Link>
+              </div>
+            </Card>
+          </div>
+        )}
+
+        {/* Incomplete Submission Drafts */}
+        {hasDrafts && (
+          <div className="mb-6">
+            <Card className="relative overflow-hidden">
+              <div className="absolute inset-0 bg-gradient-to-r from-brand/5 via-transparent to-transparent pointer-events-none" />
+              <div className="relative flex items-center gap-4 p-5">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand/10">
+                  <FileVideo className="h-5 w-5 text-brand" />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <h3 className="text-sm font-semibold text-text-primary">
+                    Resume Incomplete Submission
+                    {draftEntries.length > 1 ? "s" : ""}
+                  </h3>
+                  <p className="text-xs text-text-muted mt-0.5">
+                    You have {draftEntries.length} saved draft
+                    {draftEntries.length > 1 ? "s" : ""}. Pick up where you left
+                    off.
+                  </p>
+                </div>
+                <div className="flex gap-2">
+                  {draftEntries.slice(0, 2).map(([campaignId, draft]) => {
+                    const campaign = mockCampaigns.find(
+                      (c) => c.id === campaignId,
+                    );
+                    return (
+                      <Link key={campaignId} href={`/submit/${campaignId}`}>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="shrink-0"
+                        >
+                          {campaign?.name
+                            ? campaign.name.slice(0, 20) +
+                              (campaign.name.length > 20 ? "..." : "")
+                            : "Resume"}
+                          <ArrowRight className="h-3.5 w-3.5" />
+                        </Button>
+                      </Link>
+                    );
+                  })}
+                </div>
+              </div>
+            </Card>
+          </div>
+        )}
 
         {/* Summary Metrics Bar */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
@@ -102,6 +199,56 @@ export default function DashboardPage() {
             subtitle={`Based on ${mockSubmissions.length} submissions`}
           />
         </div>
+
+        {/* Recently Viewed Campaigns */}
+        {recentCampaigns.length > 0 && (
+          <div className="mb-8">
+            <div className="flex items-center justify-between mb-4">
+              <div className="flex items-center gap-2">
+                <Clock className="h-4 w-4 text-text-muted" />
+                <h2 className="text-lg font-semibold text-text-primary">
+                  Recently Viewed
+                </h2>
+              </div>
+              <Link
+                href="/campaigns"
+                className="text-xs font-medium text-brand hover:text-brand-light transition-colors"
+              >
+                Browse all
+              </Link>
+            </div>
+            <div className="flex gap-4 overflow-x-auto pb-2 -mx-4 px-4 scrollbar-thin">
+              {recentCampaigns.slice(0, 5).map((recent) => {
+                const campaign = mockCampaigns.find((c) => c.id === recent.id);
+                if (!campaign) return null;
+                return (
+                  <Link
+                    key={recent.id}
+                    href={`/campaigns/${campaign.slug}`}
+                    className="flex shrink-0 items-center gap-3 rounded-xl border border-border bg-bg-card px-4 py-3 transition-colors hover:bg-bg-card-hover min-w-[220px]"
+                  >
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-bg-elevated">
+                      <Sparkles className="h-4 w-4 text-brand" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium text-text-primary truncate">
+                        {recent.name}
+                      </p>
+                      <div className="flex items-center gap-2">
+                        <p className="text-xs text-text-muted">
+                          {recent.ownerName}
+                        </p>
+                        <span className="text-[10px] text-text-muted">
+                          {formatTimeAgo(new Date(recent.viewedAt))}
+                        </span>
+                      </div>
+                    </div>
+                  </Link>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         {/* Active Campaigns Row */}
         <div className="mb-8">
