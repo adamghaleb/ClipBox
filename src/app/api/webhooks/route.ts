@@ -1,5 +1,10 @@
 import { NextResponse } from "next/server";
 import Stripe from "stripe";
+import {
+  handlePaymentIntentSucceeded,
+  handlePayoutPaid,
+  handleAccountUpdated,
+} from "@/lib/stripe/webhook-handlers";
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!);
 
@@ -27,20 +32,24 @@ export async function POST(request: Request) {
   try {
     switch (event.type) {
       case "payment_intent.succeeded":
-        // Process campaign deposit
+        await handlePaymentIntentSucceeded(event);
         break;
       case "payout.paid":
-        // Update creator payout status
+        await handlePayoutPaid(event);
         break;
       case "account.updated":
-        // Update Stripe Connect account status
+        await handleAccountUpdated(event);
         break;
       default:
         break;
     }
 
     return NextResponse.json({ received: true });
-  } catch {
-    return NextResponse.json({ error: "Invalid payload" }, { status: 400 });
+  } catch (error) {
+    console.error("Webhook handler error:", error);
+    return NextResponse.json(
+      { error: "Webhook handler failed" },
+      { status: 500 },
+    );
   }
 }

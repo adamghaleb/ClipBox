@@ -85,13 +85,12 @@ function LoginForm() {
             onChange={(e) => setPassword(e.target.value)}
             placeholder="Enter your password"
             labelExtra={
-              <button
-                type="button"
-                onClick={() => alert("Password reset coming soon.")}
+              <Link
+                href="/forgot-password"
                 className="text-xs font-medium text-brand hover:text-brand-light transition-colors"
               >
                 Forgot password?
-              </button>
+              </Link>
             }
           />
 
