@@ -1,15 +1,27 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { ThemeScript } from "@/components/ui/theme-script";
 import { DBProvider } from "@/components/providers/db-provider";
 import { ToastContainer } from "@/components/ui/toast-container";
 import { OfflineBanner } from "@/components/ui/offline-banner";
+import { ServiceWorkerRegister } from "@/components/ui/service-worker-register";
+import { PWAInstallPrompt } from "@/components/ui/pwa-install-prompt";
+
+export const viewport: Viewport = {
+  themeColor: "#6366f1",
+};
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://clipbox.gg"),
   title: "ClipBox — Get Paid to Clip",
   description:
     "Performance-based creator marketing platform for gaming. Browse campaigns, create clips, earn money.",
+  manifest: "/manifest.json",
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "black-translucent",
+    title: "ClipBox",
+  },
   openGraph: {
     title: "ClipBox — Get Paid to Clip",
     description: "Performance-based creator marketing platform for gaming.",
@@ -42,11 +54,19 @@ export default function RootLayout({
         <ThemeScript />
       </head>
       <body className="antialiased">
+        <a
+          href="#main-content"
+          className="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-50 focus:rounded-lg focus:bg-brand focus:px-4 focus:py-2 focus:text-white"
+        >
+          Skip to main content
+        </a>
         <DBProvider>
           <OfflineBanner />
-          {children}
+          <div id="main-content">{children}</div>
           <ToastContainer />
+          <PWAInstallPrompt />
         </DBProvider>
+        <ServiceWorkerRegister />
       </body>
     </html>
   );

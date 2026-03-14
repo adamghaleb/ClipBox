@@ -10,6 +10,7 @@ import {
   HelpCircle,
   Building2,
   ScrollText,
+  Trophy,
 } from "lucide-react";
 import {
   DashboardLayout,
@@ -34,6 +35,7 @@ const navItems: NavItem[] = [
   },
   { href: "/admin/crm", label: "CRM", icon: Contact },
   { href: "/admin/support", label: "Support", icon: HelpCircle },
+  { href: "/admin/challenges", label: "Challenges", icon: Trophy },
   { href: "/admin/audit-log", label: "Audit Log", icon: ScrollText },
 ];
 

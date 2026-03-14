@@ -13,6 +13,7 @@ import {
   Image as ImageIcon,
   X,
   ExternalLink,
+  FileVideo,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DisabledTooltip } from "@/components/ui/disabled-tooltip";
@@ -28,6 +29,7 @@ import { DraftBanner } from "@/components/ui/draft-banner";
 import { DraftSavedIndicator } from "@/components/ui/draft-saved-indicator";
 import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
 import { useFormAutosave } from "@/hooks/use-form-autosave";
+import { useSubmissionDraftStore, useRecentlyViewedStore } from "@/lib/store";
 import type { Campaign, SocialPlatform } from "@/types";
 
 // ─── URL Platform detection ──────────────────────────────────────────────────
@@ -73,6 +75,11 @@ export default function SubmitPage() {
   const campaign = mockCampaigns.find(
     (c) => c.id === campaignId || c.slug === campaignId,
   );
+
+  // Zustand draft store (persisted to localStorage)
+  const saveDraftToStore = useSubmissionDraftStore((s) => s.saveDraft);
+  const removeDraftFromStore = useSubmissionDraftStore((s) => s.removeDraft);
+  const addRecentCampaign = useRecentlyViewedStore((s) => s.addRecentCampaign);
 
   // Form state
   const [videoUrl, setVideoUrl] = useState("");
@@ -154,6 +161,52 @@ export default function SubmitPage() {
     setShowDraftBanner(false);
   }
 
+  // Track recently viewed campaign
+  useEffect(() => {
+    if (campaign) {
+      addRecentCampaign({
+        id: campaign.id,
+        name: campaign.name,
+        ownerName: campaign.ownerName,
+        thumbnail: campaign.thumbnail,
+      });
+    }
+  }, [campaign, addRecentCampaign]);
+
+  // Also save draft to Zustand persisted store (for dashboard banner)
+  useEffect(() => {
+    if (submitted || !campaign) return;
+
+    const hasInput =
+      videoUrl.trim() !== "" ||
+      Object.values(requirementChecks).some(Boolean) ||
+      ftcAgreed ||
+      rulesAgreed;
+
+    if (hasInput) {
+      const timer = setTimeout(() => {
+        saveDraftToStore({
+          campaignId,
+          videoUrl,
+          requirementChecks,
+          ftcAgreed,
+          rulesAgreed,
+          savedAt: new Date().toISOString(),
+        });
+      }, 1000); // Debounce 1s
+      return () => clearTimeout(timer);
+    }
+  }, [
+    videoUrl,
+    requirementChecks,
+    ftcAgreed,
+    rulesAgreed,
+    campaignId,
+    submitted,
+    campaign,
+    saveDraftToStore,
+  ]);
+
   // Detected platform from URL
   const detectedPlatform = useMemo(() => detectPlatform(videoUrl), [videoUrl]);
   const urlValid = useMemo(() => isValidUrl(videoUrl), [videoUrl]);
@@ -226,7 +279,9 @@ export default function SubmitPage() {
 
   function handleSubmit() {
     if (!canSubmit) return;
+    // Clear both draft stores on successful submission
     clearDraft();
+    removeDraftFromStore(campaignId);
     setSubmitted(true);
   }
 
@@ -239,7 +294,8 @@ export default function SubmitPage() {
           Campaign not found
         </h1>
         <p className="mb-6 text-sm text-text-secondary">
-          The campaign you're looking for doesn't exist or has been removed.
+          The campaign you&apos;re looking for doesn&apos;t exist or has been
+          removed.
         </p>
         <Button variant="outline" onClick={() => router.push("/campaigns")}>
           Browse Campaigns
@@ -298,14 +354,14 @@ export default function SubmitPage() {
                     <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-brand" />
                     <span>
                       Once approved, earnings accumulate automatically based on
-                      the campaign's CPM rate (
+                      the campaign&apos;s CPM rate (
                       {formatCurrency(campaign.cpmRate)} per 1,000 views).
                     </span>
                   </li>
                   <li className="flex items-start gap-2">
                     <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-brand" />
                     <span>
-                      You'll receive a notification when your submission is
+                      You&apos;ll receive a notification when your submission is
                       reviewed.
                     </span>
                   </li>

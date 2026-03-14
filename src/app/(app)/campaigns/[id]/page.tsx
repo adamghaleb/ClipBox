@@ -1,9 +1,11 @@
 "use client";
 
+import { useEffect } from "react";
 import { useParams } from "next/navigation";
 import { useRealtimeSubmissions } from "@/hooks/use-realtime";
 import Link from "next/link";
 import { mockCampaigns, mockTopClips } from "@/lib/mock-data";
+import { useRecentlyViewedStore } from "@/lib/store";
 import {
   cn,
   formatCurrency,
@@ -96,11 +98,24 @@ const campaignStatusToStatusType: Record<string, StatusType> = {
 export default function CampaignDetailPage() {
   const params = useParams();
   const campaignId = params.id as string;
+  const addRecentCampaign = useRecentlyViewedStore((s) => s.addRecentCampaign);
 
   // Subscribe to realtime submission updates for this campaign
   useRealtimeSubmissions(campaignId);
 
   const campaign = mockCampaigns.find((c) => c.id === campaignId);
+
+  // Track recently viewed
+  useEffect(() => {
+    if (campaign) {
+      addRecentCampaign({
+        id: campaign.id,
+        name: campaign.name,
+        ownerName: campaign.ownerName,
+        thumbnail: campaign.thumbnail,
+      });
+    }
+  }, [campaign, addRecentCampaign]);
 
   if (!campaign) {
     return (
