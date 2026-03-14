@@ -3,6 +3,7 @@ import "./globals.css";
 import { ThemeScript } from "@/components/ui/theme-script";
 import { DBProvider } from "@/components/providers/db-provider";
 import { ToastContainer } from "@/components/ui/toast-container";
+import { OfflineBanner } from "@/components/ui/offline-banner";
 
 export const metadata: Metadata = {
   title: "ClipBox — Get Paid to Clip",
@@ -41,6 +42,7 @@ export default function RootLayout({
       </head>
       <body className="antialiased">
         <DBProvider>
+          <OfflineBanner />
           {children}
           <ToastContainer />
         </DBProvider>

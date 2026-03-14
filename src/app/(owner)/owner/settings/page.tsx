@@ -4,6 +4,9 @@ import { useState } from "react";
 import { useDB } from "@/lib/supabase/db";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { useToast } from "@/hooks/use-toast";
+
 function ToggleSwitch({
   label,
   description,
@@ -42,11 +45,12 @@ function ToggleSwitch({
 
 export default function OwnerSettingsPage() {
   const currentUser = useDB((s) => s.currentUser);
+  const toast = useToast();
 
   const [emailOnSubmission, setEmailOnSubmission] = useState(true);
   const [emailOnMilestone, setEmailOnMilestone] = useState(true);
   const [weeklyReport, setWeeklyReport] = useState(false);
-  const [showDeleteTooltip, setShowDeleteTooltip] = useState(false);
+  const [showDeleteDialog, setShowDeleteDialog] = useState(false);
 
   if (!currentUser) {
     return (
@@ -148,24 +152,32 @@ export default function OwnerSettingsPage() {
           Permanently delete your account and all associated campaign data. This
           action cannot be undone.
         </p>
-        <div className="relative inline-block">
-          <Button
-            variant="danger"
-            size="md"
-            disabled
-            onMouseEnter={() => setShowDeleteTooltip(true)}
-            onMouseLeave={() => setShowDeleteTooltip(false)}
-          >
-            Delete Account
-          </Button>
-          {showDeleteTooltip && (
-            <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-52 rounded-lg border border-border-strong bg-bg-elevated px-3 py-2 text-xs text-text-secondary shadow-lg z-10 text-center">
-              Not available in demo mode
-              <div className="absolute top-full left-1/2 -translate-x-1/2 -mt-px border-4 border-transparent border-t-bg-elevated" />
-            </div>
-          )}
-        </div>
+        <Button
+          variant="danger"
+          size="md"
+          onClick={() => setShowDeleteDialog(true)}
+        >
+          Delete Account
+        </Button>
       </Card>
+
+      {/* Delete Account Confirmation — type-to-confirm */}
+      <ConfirmDialog
+        isOpen={showDeleteDialog}
+        onConfirm={() => {
+          setShowDeleteDialog(false);
+          toast.info(
+            "Account deletion is not available in demo mode. Contact support.",
+          );
+        }}
+        onCancel={() => setShowDeleteDialog(false)}
+        title="Delete your account?"
+        description="This will permanently delete your account, all campaigns, submission data, and payout history. This action cannot be undone."
+        confirmLabel="Delete My Account"
+        cancelLabel="Keep Account"
+        variant="danger"
+        confirmText="DELETE"
+      />
     </div>
   );
 }

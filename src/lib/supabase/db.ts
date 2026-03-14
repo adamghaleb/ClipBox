@@ -461,6 +461,7 @@ type DBState = {
 
   // Campaigns
   joinCampaign: (campaignId: string) => Promise<void>;
+  leaveCampaign: (campaignId: string) => void;
   applyCampaign: (campaignId: string) => Promise<void>;
   isJoined: (campaignId: string) => boolean;
   getCampaign: (id: string) => Campaign | undefined;
@@ -471,6 +472,7 @@ type DBState = {
     videoUrl: string;
     platform: SocialPlatform;
   }) => Promise<void>;
+  removeSubmission: (id: string) => void;
   getUserSubmissions: () => Submission[];
   approveSubmission: (id: string) => Promise<void>;
   rejectSubmission: (id: string, reason: string) => Promise<void>;
@@ -793,6 +795,63 @@ export const useDB = create<DBState>((set, get) => ({
     }
   },
 
+  leaveCampaign: (campaignId) => {
+    const { currentUser, campaignMembers } = get();
+    if (!currentUser) return;
+
+    const member = campaignMembers.find(
+      (m) => m.campaignId === campaignId && m.userId === currentUser.id,
+    );
+    if (!member) return;
+
+    // Soft-delete: remove from local state immediately
+    set({
+      campaignMembers: campaignMembers.filter(
+        (m) => !(m.campaignId === campaignId && m.userId === currentUser.id),
+      ),
+    });
+
+    // Show undo toast. Actual DB deletion happens after the undo window expires.
+    const UNDO_WINDOW = 5000;
+    let undone = false;
+
+    useToastStore.getState().addToast("info", "You left the campaign.", {
+      action: {
+        label: "Undo",
+        onClick: () => {
+          undone = true;
+          // Restore the membership
+          set((s) => ({
+            campaignMembers: [...s.campaignMembers, member],
+          }));
+        },
+      },
+      duration: UNDO_WINDOW,
+    });
+
+    // After undo window, persist the deletion to Supabase
+    setTimeout(async () => {
+      if (undone) return;
+      const supabase = getClient();
+      try {
+        await withSupabaseRetry(async () =>
+          supabase
+            .from("campaign_members")
+            .delete()
+            .eq("campaign_id", campaignId)
+            .eq("user_id", currentUser.id),
+        );
+      } catch (err) {
+        // Revert on failure
+        set((s) => ({
+          campaignMembers: [...s.campaignMembers, member],
+        }));
+        toast("error", "Failed to leave campaign. Please try again.");
+        console.error("Failed to leave campaign:", err);
+      }
+    }, UNDO_WINDOW + 200);
+  },
+
   applyCampaign: async (campaignId) => {
     const { currentUser, campaignMembers } = get();
     if (!currentUser) return;
@@ -819,7 +878,10 @@ export const useDB = create<DBState>((set, get) => ({
           status: "applied",
         }),
       );
-      toast("success", "Application submitted! You'll be notified when reviewed.");
+      toast(
+        "success",
+        "Application submitted! You'll be notified when reviewed.",
+      );
     } catch (err) {
       set({ campaignMembers });
       toast("error", "Failed to apply to campaign. Please try again.");
@@ -936,6 +998,50 @@ export const useDB = create<DBState>((set, get) => ({
       toast("error", "Failed to submit video. Please try again.");
       console.error("Failed to submit video:", err);
     }
+  },
+
+  removeSubmission: (id) => {
+    const submission = get().submissions.find((s) => s.id === id);
+    if (!submission) return;
+
+    // Soft-delete: remove from local state immediately
+    set((s) => ({
+      submissions: s.submissions.filter((sub) => sub.id !== id),
+    }));
+
+    const UNDO_WINDOW = 5000;
+    let undone = false;
+
+    useToastStore.getState().addToast("info", "Submission removed.", {
+      action: {
+        label: "Undo",
+        onClick: () => {
+          undone = true;
+          set((s) => ({
+            submissions: [submission, ...s.submissions],
+          }));
+        },
+      },
+      duration: UNDO_WINDOW,
+    });
+
+    // Persist deletion after undo window
+    setTimeout(async () => {
+      if (undone) return;
+      const supabase = getClient();
+      try {
+        await withSupabaseRetry(async () =>
+          supabase.from("submissions").delete().eq("id", id),
+        );
+      } catch (err) {
+        // Revert on failure
+        set((s) => ({
+          submissions: [submission, ...s.submissions],
+        }));
+        toast("error", "Failed to remove submission. Please try again.");
+        console.error("Failed to remove submission:", err);
+      }
+    }, UNDO_WINDOW + 200);
   },
 
   getUserSubmissions: () => {
@@ -1372,7 +1478,10 @@ export const useDB = create<DBState>((set, get) => ({
       await withSupabaseRetry(async () =>
         supabase.from("profiles").update({ status }).eq("id", userId),
       );
-      toast("success", `User ${status === "suspended" ? "suspended" : "activated"}.`);
+      toast(
+        "success",
+        `User ${status === "suspended" ? "suspended" : "activated"}.`,
+      );
     } catch (err) {
       toast("error", "Failed to update user status. Please try again.");
       console.error("Failed to update user status:", err);

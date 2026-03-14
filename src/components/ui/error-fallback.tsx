@@ -1,20 +1,114 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
-import { AlertTriangle, RefreshCw, Home } from "lucide-react";
+import {
+  AlertTriangle,
+  RefreshCw,
+  Home,
+  WifiOff,
+  Lock,
+  ShieldOff,
+  Search,
+  ServerCrash,
+  Clock,
+} from "lucide-react";
 
-function getErrorInfo(error: Error): {
+type ErrorInfo = {
   title: string;
   description: string;
-} {
+  icon: React.ElementType;
+  retryable: boolean;
+};
+
+function getHttpStatusMessage(status: number): ErrorInfo | null {
+  switch (status) {
+    case 401:
+      return {
+        title: "Session expired",
+        description:
+          "Your session has expired. Please log in again to continue.",
+        icon: Lock,
+        retryable: false,
+      };
+    case 403:
+      return {
+        title: "Access denied",
+        description:
+          "You don't have permission to access this resource. Contact support if you believe this is an error.",
+        icon: ShieldOff,
+        retryable: false,
+      };
+    case 404:
+      return {
+        title: "Not found",
+        description:
+          "The page or resource you're looking for doesn't exist or has been moved.",
+        icon: Search,
+        retryable: false,
+      };
+    case 408:
+    case 504:
+      return {
+        title: "Request timed out",
+        description:
+          "The server took too long to respond. Please try again in a moment.",
+        icon: Clock,
+        retryable: true,
+      };
+    case 429:
+      return {
+        title: "Too many requests",
+        description:
+          "You've made too many requests. Please wait a moment and try again.",
+        icon: Clock,
+        retryable: true,
+      };
+    case 500:
+      return {
+        title: "Server error",
+        description:
+          "Something went wrong on our end. Our team has been notified. Please try again.",
+        icon: ServerCrash,
+        retryable: true,
+      };
+    case 502:
+    case 503:
+      return {
+        title: "Service unavailable",
+        description:
+          "Our servers are temporarily down for maintenance. Please try again in a few minutes.",
+        icon: ServerCrash,
+        retryable: true,
+      };
+    default:
+      return null;
+  }
+}
+
+function getErrorInfo(error: Error): ErrorInfo {
   const message = error.message?.toLowerCase() ?? "";
 
-  if (message.includes("network") || message.includes("fetch")) {
+  // Try to extract HTTP status code from the error message
+  const statusMatch = message.match(/\b(4\d{2}|5\d{2})\b/);
+  if (statusMatch) {
+    const statusInfo = getHttpStatusMessage(parseInt(statusMatch[1], 10));
+    if (statusInfo) return statusInfo;
+  }
+
+  if (
+    message.includes("network") ||
+    message.includes("fetch") ||
+    message.includes("failed to fetch") ||
+    message.includes("networkerror")
+  ) {
     return {
       title: "Connection issue",
       description:
         "We couldn't reach the server. Check your internet connection and try again.",
+      icon: WifiOff,
+      retryable: true,
     };
   }
 
@@ -23,6 +117,18 @@ function getErrorInfo(error: Error): {
       title: "Session expired",
       description:
         "Your session has expired. Please log in again to continue.",
+      icon: Lock,
+      retryable: false,
+    };
+  }
+
+  if (message.includes("forbidden") || message.includes("403")) {
+    return {
+      title: "Access denied",
+      description:
+        "You don't have permission to access this resource. Contact support if you believe this is an error.",
+      icon: ShieldOff,
+      retryable: false,
     };
   }
 
@@ -31,6 +137,8 @@ function getErrorInfo(error: Error): {
       title: "Not found",
       description:
         "The page or resource you're looking for doesn't exist or has been moved.",
+      icon: Search,
+      retryable: false,
     };
   }
 
@@ -39,6 +147,8 @@ function getErrorInfo(error: Error): {
       title: "Request timed out",
       description:
         "The server took too long to respond. Please try again in a moment.",
+      icon: Clock,
+      retryable: true,
     };
   }
 
@@ -46,6 +156,8 @@ function getErrorInfo(error: Error): {
     title: "Something went wrong",
     description:
       "An unexpected error occurred. Please try again or contact support if the problem persists.",
+    icon: AlertTriangle,
+    retryable: true,
   };
 }
 
@@ -56,12 +168,23 @@ export function ErrorFallback({
   error: Error;
   reset: () => void;
 }) {
-  const { title, description } = getErrorInfo(error);
+  const { title, description, icon: ErrorIcon, retryable } =
+    getErrorInfo(error);
+  const [retrying, setRetrying] = useState(false);
+
+  function handleRetry() {
+    setRetrying(true);
+    // Small delay so the user sees the spinner
+    setTimeout(() => {
+      reset();
+      setRetrying(false);
+    }, 500);
+  }
 
   return (
     <div className="flex flex-col items-center justify-center min-h-[50vh] gap-5 px-4">
       <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-status-red/10 border border-status-red/20">
-        <AlertTriangle className="h-6 w-6 text-status-red" />
+        <ErrorIcon className="h-6 w-6 text-status-red" />
       </div>
 
       <div className="text-center max-w-sm">
@@ -72,10 +195,19 @@ export function ErrorFallback({
       </div>
 
       <div className="flex items-center gap-3">
-        <Button onClick={reset} variant="primary" size="md">
-          <RefreshCw className="mr-2 h-4 w-4" />
-          Try again
-        </Button>
+        {retryable && (
+          <Button
+            onClick={handleRetry}
+            variant="primary"
+            size="md"
+            disabled={retrying}
+          >
+            <RefreshCw
+              className={`mr-2 h-4 w-4 ${retrying ? "animate-spin" : ""}`}
+            />
+            {retrying ? "Retrying..." : "Try again"}
+          </Button>
+        )}
         <Link href="/dashboard">
           <Button variant="outline" size="md">
             <Home className="mr-2 h-4 w-4" />

@@ -5,6 +5,7 @@ import { useDB } from "@/lib/supabase/db";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Search, Shield, Ban, Eye } from "lucide-react";
 
 export default function AdminUsersPage() {
@@ -12,6 +13,11 @@ export default function AdminUsersPage() {
   const updateUserStatus = useDB((s) => s.updateUserStatus);
 
   const [search, setSearch] = useState("");
+  const [confirmTarget, setConfirmTarget] = useState<{
+    userId: string;
+    username: string;
+    currentStatus: string;
+  } | null>(null);
 
   // Only show creator users in the management table
   const creatorUsers = users.filter((u) => u.role === "creator");
@@ -21,12 +27,24 @@ export default function AdminUsersPage() {
       u.email.toLowerCase().includes(search.toLowerCase()),
   );
 
-  function handleToggleStatus(userId: string, currentStatus: string) {
-    updateUserStatus(
-      userId,
-      currentStatus === "active" ? "suspended" : "active",
-    );
+  function handleToggleStatus(
+    userId: string,
+    username: string,
+    currentStatus: string,
+  ) {
+    setConfirmTarget({ userId, username, currentStatus });
   }
+
+  function handleConfirmStatusChange() {
+    if (!confirmTarget) return;
+    updateUserStatus(
+      confirmTarget.userId,
+      confirmTarget.currentStatus === "active" ? "suspended" : "active",
+    );
+    setConfirmTarget(null);
+  }
+
+  const isSuspending = confirmTarget?.currentStatus === "active";
 
   return (
     <div>
@@ -156,7 +174,9 @@ export default function AdminUsersPage() {
                             ? "Suspend User"
                             : "Lift Suspension"
                         }
-                        onClick={() => handleToggleStatus(u.id, u.status)}
+                        onClick={() =>
+                          handleToggleStatus(u.id, u.username, u.status)
+                        }
                       >
                         <Ban
                           className={`w-3.5 h-3.5 ${
@@ -174,6 +194,25 @@ export default function AdminUsersPage() {
           </table>
         </div>
       </Card>
+
+      {/* Confirm Dialog for user status changes */}
+      <ConfirmDialog
+        isOpen={!!confirmTarget}
+        onConfirm={handleConfirmStatusChange}
+        onCancel={() => setConfirmTarget(null)}
+        title={
+          isSuspending
+            ? `Suspend ${confirmTarget?.username ?? "user"}?`
+            : `Reactivate ${confirmTarget?.username ?? "user"}?`
+        }
+        description={
+          isSuspending
+            ? "This will immediately prevent the user from submitting clips, earning payouts, or accessing their account. You can reactivate them later."
+            : "This will restore the user's access to their account, submissions, and payouts."
+        }
+        confirmLabel={isSuspending ? "Suspend User" : "Reactivate User"}
+        variant={isSuspending ? "danger" : "default"}
+      />
     </div>
   );
 }
