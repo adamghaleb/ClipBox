@@ -68,7 +68,12 @@ export type CampaignStatus =
   | "DRAFT"
   | "PAUSED";
 
-export type SubmissionStatus = "PENDING" | "APPROVED" | "REJECTED" | "FLAGGED";
+export type SubmissionStatus =
+  | "PENDING"
+  | "APPROVED"
+  | "REJECTED"
+  | "FLAGGED"
+  | "ADMIN_APPROVED";
 export type TicketStatus = "OPEN" | "IN_PROGRESS" | "RESOLVED" | "CLOSED";
 
 // ─── Entities ──────────────────────────────────────────────
@@ -153,6 +158,7 @@ export type Submission = {
   estimatedEarnings: number;
   rejectionReason?: string;
   flagReason?: string;
+  revisionNotes?: string;
   submittedAt: string;
   reviewedAt?: string;
   reviewedBy?: string;
@@ -203,6 +209,17 @@ export type Notification = {
   title: string;
   message: string;
   read: boolean;
+  createdAt: string;
+};
+
+export type AuditLog = {
+  id: string;
+  userId: string;
+  username: string;
+  action: string;
+  targetType: "submission" | "campaign" | "user" | "payout" | "ticket";
+  targetId: string;
+  metadata: Record<string, unknown>;
   createdAt: string;
 };
 
@@ -317,6 +334,7 @@ function submissionRowToEntity(row: Record<string, unknown>): Submission {
     estimatedEarnings: Number(row.estimated_earnings) || 0,
     rejectionReason: (row.rejection_reason as string) || undefined,
     flagReason: (row.flag_reason as string) || undefined,
+    revisionNotes: (row.revision_notes as string) || undefined,
     submittedAt: row.submitted_at as string,
     reviewedAt: (row.reviewed_at as string) || undefined,
     reviewedBy: (row.reviewed_by as string) || undefined,
@@ -382,6 +400,19 @@ function notificationRowToEntity(row: Record<string, unknown>): Notification {
     title: row.title as string,
     message: row.message as string,
     read: row.read as boolean,
+    createdAt: row.created_at as string,
+  };
+}
+
+function auditLogRowToEntity(row: Record<string, unknown>): AuditLog {
+  return {
+    id: row.id as string,
+    userId: row.user_id as string,
+    username: row.username as string,
+    action: row.action as string,
+    targetType: row.target_type as AuditLog["targetType"],
+    targetId: row.target_id as string,
+    metadata: (row.metadata as Record<string, unknown>) || {},
     createdAt: row.created_at as string,
   };
 }
@@ -1945,7 +1976,7 @@ export const useDB = create<DBState>((set, get) => ({
       );
     } catch (err) {
       toast("error", "Failed to update notification.");
-      console.error("Failed to mark notification read:", err);
+      logError("markNotificationRead", err);
     }
   },
 }));

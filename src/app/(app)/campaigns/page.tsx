@@ -250,6 +250,8 @@ export default function CampaignsPage() {
     sortBy,
   ]);
 
+  const pagination = usePagination(filteredCampaigns, 12);
+
   const hasFilters =
     selectedPlatforms.length > 0 ||
     selectedTypes.length > 0 ||
@@ -379,9 +381,9 @@ export default function CampaignsPage() {
         </div>
 
         {/* Campaign grid */}
-        {filteredCampaigns.length > 0 ? (
+        {pagination.items.length > 0 ? (
           <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
-            {filteredCampaigns.map((campaign) => (
+            {pagination.items.map((campaign) => (
               <CampaignCard
                 key={campaign.id}
                 campaign={campaign as unknown as CampaignView}
@@ -408,6 +410,21 @@ export default function CampaignsPage() {
                 Clear all filters
               </button>
             )}
+          </div>
+        )}
+        {/* Pagination */}
+        {pagination.totalPages > 1 && (
+          <div className="mt-8 flex items-center justify-between">
+            <p className="text-xs text-text-muted">
+              Showing {(pagination.currentPage - 1) * 12 + 1}--
+              {Math.min(pagination.currentPage * 12, pagination.total)} of{" "}
+              {pagination.total} campaigns
+            </p>
+            <PaginationControls
+              currentPage={pagination.currentPage}
+              totalPages={pagination.totalPages}
+              onPageChange={pagination.goToPage}
+            />
           </div>
         )}
       </div>

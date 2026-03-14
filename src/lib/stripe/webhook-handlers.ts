@@ -1,6 +1,7 @@
 import Stripe from "stripe";
 import { getAdminClient } from "./admin-client";
 import { withSupabaseRetry } from "@/lib/retry";
+import { logError } from "@/lib/logger";
 
 /**
  * Handles `payment_intent.succeeded` — increments a campaign's total_deposited
@@ -13,9 +14,9 @@ export async function handlePaymentIntentSucceeded(
   const { campaignId } = paymentIntent.metadata;
 
   if (!campaignId) {
-    console.error(
-      "payment_intent.succeeded: missing campaignId in metadata",
-      paymentIntent.id,
+    logError(
+      "handlePaymentIntentSucceeded",
+      `missing campaignId in metadata for ${paymentIntent.id}`,
     );
     return;
   }
@@ -57,9 +58,9 @@ export async function handlePayoutPaid(event: Stripe.Event): Promise<void> {
   const { userId, payoutId } = metadata;
 
   if (!userId || !payoutId) {
-    console.error(
-      "payout.paid: missing userId or payoutId in metadata",
-      payout.id,
+    logError(
+      "handlePayoutPaid",
+      `missing userId or payoutId in metadata for ${payout.id}`,
     );
     return;
   }

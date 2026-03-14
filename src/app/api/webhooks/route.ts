@@ -5,6 +5,7 @@ import {
   handlePayoutPaid,
   handleAccountUpdated,
 } from "@/lib/stripe/webhook-handlers";
+import { logError } from "@/lib/logger";
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!);
 
@@ -25,7 +26,7 @@ export async function POST(request: Request) {
       process.env.STRIPE_WEBHOOK_SECRET!,
     );
   } catch (err) {
-    console.error("Webhook signature verification failed:", err);
+    logError("webhook.signatureVerification", err);
     return NextResponse.json({ error: "Invalid signature" }, { status: 400 });
   }
 
@@ -46,7 +47,7 @@ export async function POST(request: Request) {
 
     return NextResponse.json({ received: true });
   } catch (error) {
-    console.error("Webhook handler error:", error);
+    logError("webhook.handler", error);
     return NextResponse.json(
       { error: "Webhook handler failed" },
       { status: 500 },
