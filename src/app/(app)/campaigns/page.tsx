@@ -24,7 +24,7 @@ function FilterPill({
     <button
       onClick={onClick}
       className={cn(
-        "inline-flex items-center rounded-full px-3.5 py-1.5 text-xs font-medium transition-all duration-200",
+        "inline-flex items-center rounded-full px-3.5 py-1.5 text-xs font-medium transition-all duration-200 min-h-11",
         selected
           ? "bg-brand/10 border border-brand text-brand"
           : "bg-bg-elevated border border-transparent text-text-secondary hover:text-text-primary hover:bg-bg-card-hover",
@@ -60,7 +60,7 @@ function SortDropdown({
     <div className="relative">
       <button
         onClick={() => setOpen(!open)}
-        className="flex items-center gap-2 rounded-xl border border-border bg-bg-elevated px-3.5 py-2 text-xs font-medium text-text-secondary transition-colors hover:bg-bg-card-hover hover:text-text-primary"
+        className="flex items-center gap-2 rounded-xl border border-border bg-bg-elevated px-3.5 py-2 text-xs font-medium text-text-secondary transition-colors hover:bg-bg-card-hover hover:text-text-primary min-h-11"
       >
         <SlidersHorizontal className="h-3.5 w-3.5" />
         {sortLabels[value]}
@@ -83,7 +83,7 @@ function SortDropdown({
                   setOpen(false);
                 }}
                 className={cn(
-                  "flex w-full items-center rounded-lg px-3 py-2 text-xs font-medium transition-colors",
+                  "flex w-full items-center rounded-lg px-3 py-2 text-xs font-medium transition-colors min-h-11",
                   value === key
                     ? "bg-brand/10 text-brand"
                     : "text-text-secondary hover:bg-bg-elevated hover:text-text-primary",

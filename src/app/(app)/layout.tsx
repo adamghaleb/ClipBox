@@ -95,7 +95,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           {!collapsed && (
             <button
               onClick={() => setCollapsed(true)}
-              className="hidden rounded-lg p-1.5 text-text-muted transition-colors hover:bg-bg-elevated hover:text-text-secondary lg:flex"
+              aria-label="Collapse sidebar"
+              className="hidden min-h-11 min-w-11 items-center justify-center rounded-lg text-text-muted transition-colors hover:bg-bg-elevated hover:text-text-secondary lg:flex"
             >
               <ChevronLeft className="h-4 w-4" />
             </button>
@@ -143,7 +144,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           <div className="border-t border-border p-3">
             <button
               onClick={() => setCollapsed(false)}
-              className="flex w-full items-center justify-center rounded-xl p-2.5 text-text-muted transition-colors hover:bg-bg-elevated hover:text-text-secondary"
+              aria-label="Expand sidebar"
+              className="flex w-full min-h-11 items-center justify-center rounded-xl text-text-muted transition-colors hover:bg-bg-elevated hover:text-text-secondary"
             >
               <ChevronLeft className="h-4 w-4 rotate-180" />
             </button>
@@ -153,7 +155,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         {/* Mobile close */}
         <button
           onClick={() => setSidebarOpen(false)}
-          className="absolute right-3 top-4 rounded-lg p-1.5 text-text-muted hover:bg-bg-elevated lg:hidden"
+          aria-label="Close sidebar"
+          className="absolute right-3 top-4 flex min-h-11 min-w-11 items-center justify-center rounded-lg text-text-muted hover:bg-bg-elevated lg:hidden"
         >
           <X className="h-5 w-5" />
         </button>
@@ -166,7 +169,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           {/* Mobile menu button */}
           <button
             onClick={() => setSidebarOpen(true)}
-            className="rounded-lg p-2 text-text-muted transition-colors hover:bg-bg-elevated hover:text-text-secondary lg:hidden"
+            aria-label="Open menu"
+            className="flex min-h-11 min-w-11 items-center justify-center rounded-lg text-text-muted transition-colors hover:bg-bg-elevated hover:text-text-secondary lg:hidden"
           >
             <Menu className="h-5 w-5" />
           </button>

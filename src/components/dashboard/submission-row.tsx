@@ -3,17 +3,18 @@
 import { useState } from "react";
 import type { Submission } from "@/types";
 import { Badge } from "@/components/ui/badge";
+import type { BadgeVariant, StatusType } from "@/components/ui/badge";
 import { PlatformIcon } from "@/components/ui/platform-icon";
 import { formatCurrency, formatNumber, formatTimeAgo } from "@/lib/utils";
 
 const statusConfig: Record<
   string,
-  { label: string; variant: "amber" | "green" | "red" }
+  { label: string; variant: BadgeVariant; status: StatusType }
 > = {
-  PENDING_REVIEW: { label: "Pending", variant: "amber" },
-  APPROVED: { label: "Approved", variant: "green" },
-  REJECTED: { label: "Rejected", variant: "red" },
-  FLAGGED: { label: "Flagged", variant: "amber" },
+  PENDING_REVIEW: { label: "Pending", variant: "amber", status: "pending" },
+  APPROVED: { label: "Approved", variant: "green", status: "approved" },
+  REJECTED: { label: "Rejected", variant: "red", status: "rejected" },
+  FLAGGED: { label: "Flagged", variant: "red", status: "flagged" },
 };
 
 function truncateUrl(url: string): string {
@@ -84,7 +85,9 @@ export function SubmissionRow({ submission }: { submission: Submission }) {
 
         {/* Status */}
         <div className="flex items-center gap-1.5">
-          <Badge variant={config.variant}>{config.label}</Badge>
+          <Badge variant={config.variant} status={config.status}>
+            {config.label}
+          </Badge>
           {hasExpandable && (
             <svg
               width="12"

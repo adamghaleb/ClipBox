@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import type { BadgeVariant, StatusType } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import type { SupportCategory } from "@/types";
 
@@ -55,12 +56,12 @@ const mockTickets: SupportTicket[] = [
 
 const statusBadgeMap: Record<
   TicketStatus,
-  { label: string; variant: "green" | "amber" | "blue" | "gray" }
+  { label: string; variant: BadgeVariant; status: StatusType }
 > = {
-  open: { label: "Open", variant: "blue" },
-  in_progress: { label: "In Progress", variant: "amber" },
-  resolved: { label: "Resolved", variant: "green" },
-  closed: { label: "Closed", variant: "gray" },
+  open: { label: "Open", variant: "blue", status: "active" },
+  in_progress: { label: "In Progress", variant: "amber", status: "pending" },
+  resolved: { label: "Resolved", variant: "green", status: "approved" },
+  closed: { label: "Closed", variant: "gray", status: "ended" },
 };
 
 export default function SupportPage() {
@@ -270,7 +271,9 @@ export default function SupportPage() {
                         <h3 className="text-sm font-medium text-text-primary">
                           {ticket.subject}
                         </h3>
-                        <Badge variant={badge.variant}>{badge.label}</Badge>
+                        <Badge variant={badge.variant} status={badge.status}>
+                          {badge.label}
+                        </Badge>
                       </div>
                       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-text-muted">
                         <span>{ticket.category}</span>

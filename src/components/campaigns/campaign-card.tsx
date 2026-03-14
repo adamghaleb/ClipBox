@@ -13,22 +13,40 @@ import {
 } from "@/lib/utils";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import type { StatusType } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { PlatformIconRow } from "@/components/ui/platform-icon";
 import { Lock, Users, Eye, Clock } from "lucide-react";
 
+const campaignStatusToStatusType: Record<string, StatusType> = {
+  ACTIVE: "active",
+  ENDING_SOON: "pending",
+  ENDED: "ended",
+  DRAFT: "ended",
+  PAUSED: "pending",
+  PENDING_DEPOSIT: "pending",
+};
+
+function getApprovalRateLabel(rate: number): {
+  label: string;
+  color: string;
+} {
+  if (rate >= 90) return { label: "Excellent", color: "text-status-green" };
+  if (rate >= 70) return { label: "Good", color: "text-status-blue" };
+  if (rate >= 50) return { label: "Fair", color: "text-status-amber" };
+  return { label: "Low", color: "text-status-red" };
+}
+
 function ApprovalBadge({ rate }: { rate: number }) {
-  const color =
-    rate >= 90
-      ? "text-status-green"
-      : rate >= 70
-        ? "text-status-blue"
-        : rate >= 50
-          ? "text-status-amber"
-          : "text-status-red";
+  const { label, color } = getApprovalRateLabel(rate);
 
   return (
-    <span className={cn("text-xs font-semibold", color)}>{rate}% approval</span>
+    <span
+      className={cn("text-xs font-semibold", color)}
+      aria-label={`Approval rate: ${rate}%, rated ${label}`}
+    >
+      {rate}% approval &middot; {label}
+    </span>
   );
 }
 
@@ -100,6 +118,7 @@ export function CampaignCard({
         <div className="absolute right-3 top-3">
           <Badge
             variant={statusBadge.color as "green" | "amber" | "gray"}
+            status={campaignStatusToStatusType[campaign.status]}
             className="text-[10px] font-semibold uppercase tracking-wide"
           >
             {statusBadge.label}

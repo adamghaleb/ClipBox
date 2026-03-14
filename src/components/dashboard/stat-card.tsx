@@ -42,7 +42,7 @@ export function StatCard({
           <div className="relative">
             <button
               type="button"
-              className="inline-flex items-center justify-center w-4 h-4 rounded-full bg-white/5 text-text-muted hover:text-text-secondary hover:bg-white/10 transition-colors cursor-help"
+              className="inline-flex items-center justify-center min-w-11 min-h-11 -m-3.5 rounded-full text-text-muted hover:text-text-secondary hover:bg-white/5 transition-colors cursor-help"
               onMouseEnter={() => setShowTooltip(true)}
               onMouseLeave={() => setShowTooltip(false)}
               onFocus={() => setShowTooltip(true)}
@@ -50,8 +50,8 @@ export function StatCard({
               aria-label={tooltip}
             >
               <svg
-                width="10"
-                height="10"
+                width="14"
+                height="14"
                 viewBox="0 0 24 24"
                 fill="none"
                 stroke="currentColor"

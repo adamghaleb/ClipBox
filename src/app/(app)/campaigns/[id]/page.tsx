@@ -15,7 +15,9 @@ import {
   getStatusBadge,
 } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
+import type { StatusType } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { DisabledTooltip } from "@/components/ui/disabled-tooltip";
 import { Progress } from "@/components/ui/progress";
 import { PlatformIcon, PlatformIconRow } from "@/components/ui/platform-icon";
 import type { TopClip } from "@/types";
@@ -153,6 +155,15 @@ function TopClipCard({ clip }: { clip: TopClip }) {
   );
 }
 
+const campaignStatusToStatusType: Record<string, StatusType> = {
+  ACTIVE: "active",
+  ENDING_SOON: "pending",
+  ENDED: "ended",
+  DRAFT: "ended",
+  PAUSED: "pending",
+  PENDING_DEPOSIT: "pending",
+};
+
 // ─── Page Component ────────────────────────────────────────────────────────────
 
 export default function CampaignDetailPage() {
@@ -237,7 +248,10 @@ export default function CampaignDetailPage() {
 
         {/* Badges */}
         <div className="mb-5 flex flex-wrap items-center gap-2">
-          <Badge variant={statusBadge.color as "green" | "amber" | "gray"}>
+          <Badge
+            variant={statusBadge.color as "green" | "amber" | "gray"}
+            status={campaignStatusToStatusType[campaign.status]}
+          >
             {statusBadge.label}
           </Badge>
           <Badge
@@ -469,17 +483,23 @@ export default function CampaignDetailPage() {
           {/* CTA card */}
           <div className="sticky top-6 space-y-6">
             <div className="rounded-2xl border border-border bg-bg-card p-6">
-              <Button
-                variant={ctaVariant}
-                size="lg"
+              <DisabledTooltip
                 disabled={ctaDisabled}
+                reason="This campaign has ended and is no longer accepting submissions."
                 className="w-full"
               >
-                {campaign.requireApplication && !isEnded && (
-                  <Lock className="h-4 w-4" />
-                )}
-                {ctaLabel}
-              </Button>
+                <Button
+                  variant={ctaVariant}
+                  size="lg"
+                  disabled={ctaDisabled}
+                  className="w-full"
+                >
+                  {campaign.requireApplication && !isEnded && (
+                    <Lock className="h-4 w-4" />
+                  )}
+                  {ctaLabel}
+                </Button>
+              </DisabledTooltip>
 
               <div className="mt-4 space-y-2 text-xs text-text-muted">
                 <p>Max {campaign.maxSubmissionsPerDay} submissions/day</p>

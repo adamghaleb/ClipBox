@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import type { BadgeVariant, StatusType } from "@/components/ui/badge";
 import { PlatformIcon } from "@/components/ui/platform-icon";
 import { StatCard } from "@/components/dashboard/stat-card";
 import { mockSubmissions, mockPayouts } from "@/lib/mock-data";
@@ -35,12 +36,12 @@ type SortDirection = "asc" | "desc";
 
 const payoutStatusConfig: Record<
   string,
-  { label: string; variant: "green" | "amber" | "red" | "gray" }
+  { label: string; variant: BadgeVariant; status: StatusType }
 > = {
-  COMPLETED: { label: "Completed", variant: "green" },
-  PROCESSING: { label: "Processing", variant: "amber" },
-  PENDING: { label: "Pending", variant: "gray" },
-  FAILED: { label: "Failed", variant: "red" },
+  COMPLETED: { label: "Completed", variant: "green", status: "approved" },
+  PROCESSING: { label: "Processing", variant: "amber", status: "pending" },
+  PENDING: { label: "Pending", variant: "gray", status: "pending" },
+  FAILED: { label: "Failed", variant: "red", status: "rejected" },
 };
 
 function truncateUrl(url: string): string {
@@ -259,7 +260,9 @@ export default function PayoutsPage() {
                     <span className="text-text-muted text-xs">Stripe</span>
                   </div>
                   <div className="flex justify-end">
-                    <Badge variant={config.variant}>{config.label}</Badge>
+                    <Badge variant={config.variant} status={config.status}>
+                      {config.label}
+                    </Badge>
                   </div>
                 </div>
               );

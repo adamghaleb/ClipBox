@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { StatCard } from "@/components/dashboard/stat-card";
 import { SubmissionRow } from "@/components/dashboard/submission-row";
 import { ActiveCampaignCard } from "@/components/dashboard/active-campaign-card";
+import { DisabledTooltip } from "@/components/ui/disabled-tooltip";
 import { mockCampaigns, mockSubmissions } from "@/lib/mock-data";
 import { formatCurrency } from "@/lib/utils";
 
@@ -99,7 +100,7 @@ export default function DashboardPage() {
             title="Approval Rate"
             value={`${approvalRate}%`}
             valueColor={approvalRate >= 70 ? "green" : "amber"}
-            subtitle={`Based on ${mockSubmissions.length} submissions`}
+            subtitle={`${approvalRate >= 90 ? "Excellent" : approvalRate >= 70 ? "Good" : approvalRate >= 50 ? "Fair" : "Low"} \u00B7 Based on ${mockSubmissions.length} submissions`}
           />
         </div>
 
@@ -165,14 +166,19 @@ export default function DashboardPage() {
           {/* Pagination */}
           {totalPages > 1 && (
             <div className="flex items-center justify-center gap-2 mt-4">
-              <Button
-                variant="ghost"
-                size="sm"
+              <DisabledTooltip
                 disabled={currentPage === 1}
-                onClick={() => setCurrentPage(currentPage - 1)}
+                reason="You are on the first page."
               >
-                Previous
-              </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  disabled={currentPage === 1}
+                  onClick={() => setCurrentPage(currentPage - 1)}
+                >
+                  Previous
+                </Button>
+              </DisabledTooltip>
               {Array.from({ length: totalPages }, (_, i) => i + 1).map(
                 (page) => (
                   <Button
@@ -180,20 +186,25 @@ export default function DashboardPage() {
                     variant={page === currentPage ? "primary" : "ghost"}
                     size="sm"
                     onClick={() => setCurrentPage(page)}
-                    className="w-8 h-8 p-0"
+                    className="min-w-11 min-h-11 p-0"
                   >
                     {page}
                   </Button>
                 ),
               )}
-              <Button
-                variant="ghost"
-                size="sm"
+              <DisabledTooltip
                 disabled={currentPage === totalPages}
-                onClick={() => setCurrentPage(currentPage + 1)}
+                reason="You are on the last page."
               >
-                Next
-              </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  disabled={currentPage === totalPages}
+                  onClick={() => setCurrentPage(currentPage + 1)}
+                >
+                  Next
+                </Button>
+              </DisabledTooltip>
             </div>
           )}
         </div>

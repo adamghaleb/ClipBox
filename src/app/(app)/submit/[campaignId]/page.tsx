@@ -15,6 +15,7 @@ import {
   ExternalLink,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { DisabledTooltip } from "@/components/ui/disabled-tooltip";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { PlatformIcon } from "@/components/ui/platform-icon";
@@ -482,7 +483,8 @@ export default function SubmitPage() {
                   />
                   <button
                     onClick={removeScreenshot}
-                    className="absolute right-3 top-3 flex h-7 w-7 items-center justify-center rounded-full bg-bg-base/80 text-text-muted transition-colors hover:bg-bg-base hover:text-text-primary"
+                    aria-label="Remove screenshot"
+                    className="absolute right-3 top-3 flex min-h-11 min-w-11 items-center justify-center rounded-full bg-bg-base/80 text-text-muted transition-colors hover:bg-bg-base hover:text-text-primary"
                   >
                     <X className="h-4 w-4" />
                   </button>
@@ -563,15 +565,33 @@ export default function SubmitPage() {
       </Card>
 
       {/* Submit button */}
-      <Button
-        size="lg"
+      <DisabledTooltip
         disabled={!canSubmit}
-        onClick={handleSubmit}
+        reason={
+          !urlValid
+            ? "Enter a valid video URL to submit."
+            : !platformAllowed
+              ? "The detected platform is not accepted for this campaign."
+              : !allRequirementsMet
+                ? "Complete all checklist items before submitting."
+                : !ftcAgreed || !rulesAgreed
+                  ? "Agree to the FTC compliance and submission rules to continue."
+                  : !demographicsOk
+                    ? "Upload a demographics screenshot to submit."
+                    : "Complete all requirements to submit."
+        }
         className="w-full"
       >
-        <Upload className="h-4 w-4" />
-        Submit Video
-      </Button>
+        <Button
+          size="lg"
+          disabled={!canSubmit}
+          onClick={handleSubmit}
+          className="w-full"
+        >
+          <Upload className="h-4 w-4" />
+          Submit Video
+        </Button>
+      </DisabledTooltip>
 
       {/* Helper text */}
       {!canSubmit && (

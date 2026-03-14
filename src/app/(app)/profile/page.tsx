@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import type { StatusType } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { PlatformIcon } from "@/components/ui/platform-icon";
 import { formatCurrency, formatNumber, getApprovalLabel } from "@/lib/utils";
@@ -173,7 +174,10 @@ export default function ProfilePage() {
 
             {/* Approval Rate */}
             <div className="flex items-center gap-3">
-              <span className="text-3xl font-bold text-status-green">
+              <span
+                className="text-3xl font-bold text-status-green"
+                aria-label={`Approval rate: ${profile.approvalRate}%`}
+              >
                 {profile.approvalRate}%
               </span>
               <div>
@@ -181,6 +185,7 @@ export default function ProfilePage() {
                   variant={
                     approval.color as "green" | "blue" | "amber" | "gray"
                   }
+                  status="approved"
                 >
                   {approval.label}
                 </Badge>
@@ -269,7 +274,9 @@ export default function ProfilePage() {
               className="flex items-center gap-2 rounded-xl border border-border bg-bg-elevated px-4 py-2.5"
             >
               <PlatformIcon platform={platform} showLabel />
-              <Badge variant="green">Verified</Badge>
+              <Badge variant="green" status="approved">
+                Verified
+              </Badge>
             </div>
           ))}
         </div>
@@ -332,6 +339,13 @@ export default function ProfilePage() {
                           : ch.status === "Ending Soon"
                             ? "amber"
                             : "gray"
+                      }
+                      status={
+                        ch.status === "Active"
+                          ? "active"
+                          : ch.status === "Ending Soon"
+                            ? "pending"
+                            : "ended"
                       }
                     >
                       {ch.status}
@@ -432,21 +446,23 @@ function ToggleRow({
         <div className="text-sm font-medium text-text-primary">{label}</div>
         <div className="text-xs text-text-muted">{description}</div>
       </div>
-      <button
-        type="button"
-        role="switch"
-        aria-checked={enabled}
-        onClick={onToggle}
-        className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors duration-200 ${
-          enabled ? "bg-brand" : "bg-bg-elevated border border-border-strong"
-        }`}
-      >
-        <span
-          className={`inline-block h-4 w-4 rounded-full bg-white shadow-sm transition-transform duration-200 ${
-            enabled ? "translate-x-6" : "translate-x-1"
+      <div className="flex min-h-11 min-w-11 items-center justify-center">
+        <button
+          type="button"
+          role="switch"
+          aria-checked={enabled}
+          onClick={onToggle}
+          className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors duration-200 ${
+            enabled ? "bg-brand" : "bg-bg-elevated border border-border-strong"
           }`}
-        />
-      </button>
+        >
+          <span
+            className={`inline-block h-4 w-4 rounded-full bg-white shadow-sm transition-transform duration-200 ${
+              enabled ? "translate-x-6" : "translate-x-1"
+            }`}
+          />
+        </button>
+      </div>
     </div>
   );
 }
