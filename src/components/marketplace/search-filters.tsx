@@ -39,8 +39,7 @@ export function SearchFilters({
         platform: (overrides?.platform ?? platform) || undefined,
         minViews: (overrides?.minViews ?? minViews) || undefined,
         tier: ((overrides?.tier ?? tier) || undefined) as
-          | LicenseTier
-          | undefined,
+          LicenseTier | undefined,
       };
       onFiltersChange(filters);
     },

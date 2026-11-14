@@ -59,28 +59,14 @@ export type GameNiche =
   | "other";
 
 export type CampaignType =
-  | "GAMEPLAY"
-  | "EXISTING_CONTENT"
-  | "SCRIPTED_VOICEOVER"
-  | "LIGHT_INTEGRATION";
+  "GAMEPLAY" | "EXISTING_CONTENT" | "SCRIPTED_VOICEOVER" | "LIGHT_INTEGRATION";
 export type CampaignGoal =
-  | "PLAYER_ACQUISITION"
-  | "YOUTUBE_VIEWS"
-  | "BRAND_AWARENESS"
-  | "EVENT_HYPE";
+  "PLAYER_ACQUISITION" | "YOUTUBE_VIEWS" | "BRAND_AWARENESS" | "EVENT_HYPE";
 export type CampaignStatus =
-  | "ACTIVE"
-  | "ENDING_SOON"
-  | "ENDED"
-  | "DRAFT"
-  | "PAUSED";
+  "ACTIVE" | "ENDING_SOON" | "ENDED" | "DRAFT" | "PAUSED";
 
 export type SubmissionStatus =
-  | "PENDING"
-  | "APPROVED"
-  | "REJECTED"
-  | "FLAGGED"
-  | "ADMIN_APPROVED";
+  "PENDING" | "APPROVED" | "REJECTED" | "FLAGGED" | "ADMIN_APPROVED";
 export type TicketStatus = "OPEN" | "IN_PROGRESS" | "RESOLVED" | "CLOSED";
 
 // ─── Entities ──────────────────────────────────────────────
@@ -292,12 +278,7 @@ export type LeaderboardEntry = {
 export type ExploreSortMode = "all" | "trending" | "newest" | "most_viewed";
 
 export type GamingReaction =
-  | "GG"
-  | "Clutch"
-  | "Insane"
-  | "Clean"
-  | "Cracked"
-  | "Goated";
+  "GG" | "Clutch" | "Insane" | "Clean" | "Cracked" | "Goated";
 
 export const GAMING_REACTIONS: GamingReaction[] = [
   "GG",
@@ -325,10 +306,7 @@ export type ExploreClip = {
 // ─── Challenge Types ─────────────────────────────────────
 
 export type ChallengeType =
-  | "submit_clips"
-  | "earn_views"
-  | "earn_approval"
-  | "streak";
+  "submit_clips" | "earn_views" | "earn_approval" | "streak";
 
 export type ChallengeStatus = "active" | "completed" | "expired";
 
@@ -882,7 +860,42 @@ export const useDB = create<DBState>((set, get) => ({
 
     const currentUser = profile
       ? profileToUser(profile as Record<string, unknown>)
-      : null;
+      : authUser.is_anonymous
+        ? ({
+            id: authUser.id,
+            email: "guest@clipbox.local",
+            username: "Guest",
+            role: "creator" as UserRole,
+            onboardingCompleted: true,
+            contentTypes: [],
+            gameNiches: [],
+            devicePlatforms: [],
+            reachTier: "never_posted" as ReachTier,
+            acquisitionSource: "",
+            verifiedPlatforms: [],
+            socialLinks: {},
+            approvalRate: 0,
+            totalSubmissions: 0,
+            approvedSubmissions: 0,
+            availableBalance: 0,
+            pendingBalance: 0,
+            lifetimeEarnings: 0,
+            stripeConnected: false,
+            profilePublic: false,
+            showEarnings: false,
+            joinDate: new Date().toISOString(),
+            status: "active" as const,
+            flags: 0,
+            verifiedGamer: false,
+            referralCode: "",
+            referralCount: 0,
+            referralEarnings: 0,
+            xp: 0,
+            rank: "Rookie",
+            badges: [],
+            streak: 0,
+          } satisfies User)
+        : null;
 
     const isAdmin = currentUser?.role === "admin";
 
@@ -2015,8 +2028,7 @@ export const useDB = create<DBState>((set, get) => ({
 
     const newMessage = {
       sender: (currentUser.role === "admin" ? "support" : "user") as
-        | "user"
-        | "support",
+        "user" | "support",
       text: message,
       timestamp: now(),
     };

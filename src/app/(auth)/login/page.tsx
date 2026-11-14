@@ -27,6 +27,7 @@ function LoginForm() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [guestLoading, setGuestLoading] = useState(false);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -42,6 +43,23 @@ function LoginForm() {
     if (authError) {
       setError(authError.message);
       setLoading(false);
+      return;
+    }
+
+    router.push(redirectTo);
+    router.refresh();
+  }
+
+  async function handleGuestSignIn() {
+    setError("");
+    setGuestLoading(true);
+
+    const supabase = createClient();
+    const { error: authError } = await supabase.auth.signInAnonymously();
+
+    if (authError) {
+      setError(authError.message);
+      setGuestLoading(false);
       return;
     }
 
@@ -112,6 +130,15 @@ function LoginForm() {
           Sign Up
         </Link>
       </p>
+
+      <button
+        type="button"
+        onClick={handleGuestSignIn}
+        disabled={guestLoading || loading}
+        className="mt-3 w-full rounded-lg border border-border px-4 py-2.5 text-sm text-text-muted transition-colors hover:bg-bg-card hover:text-text-primary disabled:opacity-50"
+      >
+        {guestLoading ? "Signing in..." : "Continue as Guest"}
+      </button>
     </div>
   );
 }

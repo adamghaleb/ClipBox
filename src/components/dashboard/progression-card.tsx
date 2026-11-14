@@ -82,11 +82,7 @@ export function ProgressionCard({
                 <Badge
                   variant={
                     currentTier.color as
-                      | "green"
-                      | "blue"
-                      | "purple"
-                      | "amber"
-                      | "gray"
+                      "green" | "blue" | "purple" | "amber" | "gray"
                   }
                   className="text-[10px]"
                 >

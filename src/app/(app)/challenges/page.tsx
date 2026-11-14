@@ -173,12 +173,7 @@ export default function ChallengesPage() {
                   <Badge
                     variant={
                       statusInfo.color as
-                        | "green"
-                        | "blue"
-                        | "amber"
-                        | "gray"
-                        | "red"
-                        | "purple"
+                        "green" | "blue" | "amber" | "gray" | "red" | "purple"
                     }
                   >
                     {statusInfo.label}

@@ -34,10 +34,7 @@ export type NotificationType =
   | "system_announcement";
 
 export type NotificationCategory =
-  | "submissions"
-  | "campaigns"
-  | "payouts"
-  | "system";
+  "submissions" | "campaigns" | "payouts" | "system";
 
 export type AppNotification = {
   id: string;

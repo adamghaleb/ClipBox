@@ -40,7 +40,7 @@ export function OfflineBanner() {
         </span>
         <button
           onClick={() => setDismissed(true)}
-          className="ml-2 shrink-0 rounded-md p-0.5 hover:bg-black/10 transition-colors"
+          className="ml-2 shrink-0 rounded-md p-0.5 hover:bg-black/10 dark:hover:bg-white/10 transition-colors"
         >
           <X className="h-3.5 w-3.5" />
         </button>

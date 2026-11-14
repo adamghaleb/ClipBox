@@ -17,12 +17,7 @@ export type Campaign = {
     | "BRAND_AWARENESS"
     | "EVENT_LAUNCH_HYPE";
   status:
-    | "DRAFT"
-    | "PENDING_DEPOSIT"
-    | "ACTIVE"
-    | "ENDING_SOON"
-    | "ENDED"
-    | "PAUSED";
+    "DRAFT" | "PENDING_DEPOSIT" | "ACTIVE" | "ENDING_SOON" | "ENDED" | "PAUSED";
   ownerId: string;
   ownerName: string;
   ownerLogo?: string;
@@ -77,10 +72,7 @@ export type FaqItem = {
 export type SocialPlatform = "TIKTOK" | "YOUTUBE" | "INSTAGRAM" | "FACEBOOK";
 
 export type SubmissionStatus =
-  | "PENDING_REVIEW"
-  | "APPROVED"
-  | "REJECTED"
-  | "FLAGGED";
+  "PENDING_REVIEW" | "APPROVED" | "REJECTED" | "FLAGGED";
 
 export type Submission = {
   id: string;

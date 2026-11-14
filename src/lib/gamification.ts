@@ -8,12 +8,7 @@
 // ─── Rank Tiers ──────────────────────────────────────────────
 
 export type RankTier =
-  | "Rookie"
-  | "Bronze"
-  | "Silver"
-  | "Gold"
-  | "Platinum"
-  | "Diamond";
+  "Rookie" | "Bronze" | "Silver" | "Gold" | "Platinum" | "Diamond";
 
 export const RANK_THRESHOLDS: { rank: RankTier; minXp: number }[] = [
   { rank: "Diamond", minXp: 50_000 },
@@ -56,9 +51,7 @@ export function getNextRankThreshold(
 // ─── XP Events ───────────────────────────────────────────────
 
 export type XpEvent =
-  | "submission_approved"
-  | "views_milestone"
-  | "daily_streak";
+  "submission_approved" | "views_milestone" | "daily_streak";
 
 const XP_VALUES: Record<XpEvent, number> = {
   submission_approved: 100,

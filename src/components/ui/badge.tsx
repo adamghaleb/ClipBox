@@ -12,12 +12,7 @@ import type { LucideIcon } from "lucide-react";
 type BadgeVariant = "green" | "amber" | "red" | "blue" | "purple" | "gray";
 
 type StatusType =
-  | "approved"
-  | "pending"
-  | "rejected"
-  | "flagged"
-  | "active"
-  | "ended";
+  "approved" | "pending" | "rejected" | "flagged" | "active" | "ended";
 
 const variantStyles: Record<BadgeVariant, string> = {
   green: "bg-status-green-bg text-status-green border-status-green/20",

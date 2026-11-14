@@ -30,7 +30,7 @@ export function StepAdvanced({
           className={`w-11 h-6 rounded-full transition-colors cursor-pointer ${form.requireSound ? "bg-brand" : "bg-bg-card"}`}
         >
           <div
-            className={`w-5 h-5 rounded-full bg-white transition-transform ${form.requireSound ? "translate-x-5.5" : "translate-x-0.5"}`}
+            className={`w-5 h-5 rounded-full bg-white dark:bg-gray-200 transition-transform ${form.requireSound ? "translate-x-5.5" : "translate-x-0.5"}`}
           />
         </button>
       </div>
@@ -58,7 +58,7 @@ export function StepAdvanced({
           className={`w-11 h-6 rounded-full transition-colors cursor-pointer ${form.requireApplication ? "bg-brand" : "bg-bg-card"}`}
         >
           <div
-            className={`w-5 h-5 rounded-full bg-white transition-transform ${form.requireApplication ? "translate-x-5.5" : "translate-x-0.5"}`}
+            className={`w-5 h-5 rounded-full bg-white dark:bg-gray-200 transition-transform ${form.requireApplication ? "translate-x-5.5" : "translate-x-0.5"}`}
           />
         </button>
       </div>
@@ -80,7 +80,7 @@ export function StepAdvanced({
           className={`w-11 h-6 rounded-full transition-colors cursor-pointer ${form.requireDemographics ? "bg-brand" : "bg-bg-card"}`}
         >
           <div
-            className={`w-5 h-5 rounded-full bg-white transition-transform ${form.requireDemographics ? "translate-x-5.5" : "translate-x-0.5"}`}
+            className={`w-5 h-5 rounded-full bg-white dark:bg-gray-200 transition-transform ${form.requireDemographics ? "translate-x-5.5" : "translate-x-0.5"}`}
           />
         </button>
       </div>
